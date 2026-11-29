@@ -1,6 +1,6 @@
 # PROJECT HANDOFF - vigie-industrie-databricks
 
-**Mise a jour : 2026-09-04 (America/Toronto)**
+**Mise a jour : 2026-11-29 (America/Toronto)** (section 11; les sections 2 a 10 datent du 2026-09-04)
 **Repo :** `C:\Users\jerom\vigie_databricks`
 **GitHub :** `jeplante/vigie-industrie-databricks`
 **Branche / HEAD de reference :** `main` / `c5057cb` avant integration locale Finance 0.5.0
@@ -271,6 +271,8 @@ Confirme :
 - Les droits d'utilisation des feeds live doivent etre valides avant adoption.
 - Ne jamais reset/clean le repo sans verifier les changements utilisateur.
 - Ne jamais conclure qu'un Job est sain a partir d'un ancien snapshot.
+- Un site d'assureur peut fermer l'acces aux lecteurs automatises sans preavis (Sun Life, DataDome, 2026-11-21):
+  chercher une source officielle equivalente (SEC EDGAR) plutot que contourner la protection.
 
 ## 10. === RESUME HERE ===
 
@@ -476,6 +478,27 @@ sont integrees. Etat au 2026-10-07:
 - Audit des actualites vie: `official_news_audit.per_source_json` (colonne ajoutee par mergeSchema le 2026-10-07, wheel 0.10.13).
   Le Job `vigie-official-investor-news` ecrit toujours une ligne d'audit, meme si une source echoue (lot non publie,
   dernier lot valide preserve), et la barre laterale vie nomme la source en echec.
+Etat au 2026-11-29 (source Sun Life sur SEC EDGAR, wheel 0.10.22, PR #74):
+- sunlife.com refuse tout lecteur automatise depuis le 2026-11-21 (HTTP 403, protection DataDome, `robots.txt` compris):
+  Finance live et actualites vie ont echoue du 21 au 29 novembre (dernier bon document SLF: Q3 2026, acquis le 20).
+  Changer le User-Agent ne suffit pas; contourner DataDome est exclu.
+- La Finance SLF lit les 6-K deposes par Sun Life elle-meme sur EDGAR (CIK 1097362, `sec_edgar.py`): source
+  `slf_sec_edgar_filings` dans `config/sources.yaml`, hotes `data.sec.gov` et `www.sec.gov`. Piece retenue: rapport
+  aux actionnaires (EX-99.1), sinon communique de resultats. `www.sunlife.com` reste un hote autorise car les
+  observations deja publiees citent ses documents. EDGAR exige une identite declaree avec contact: celle de
+  `pnc_discovery.USER_AGENT` est reutilisee (seule la chaine est partagee avec le P&C).
+- L'actualite officielle SLF est une seule ligne « Sun Life — Resultats financiers <trimestre> » tiree du 6-K de
+  resultats; les autres annonces de Sun Life ne sont plus reprises. L'App accepte l'hote `www.sec.gov`.
+- Deploye le 2026-11-29 avec l'accord du user: wheel 0.10.22 pour `vigie-finance-live` (avant 0.10.19) et
+  `vigie-official-investor-news` (avant 0.10.15), seul `environments` change; `sources.yaml` remplace dans le
+  dossier config du workspace; App redeployee (seul `gold_data.py` change). Le monitor reste sur 0.10.21.
+- Valide en production: dry-run puis run reel Finance (`911139436051019`, 4/4 sources, 0 appel IA, audit `current`;
+  les 6 KPI SLF 2026-Q3 lus sur EDGAR sont identiques a ceux tires du PDF de sunlife.com), actualites
+  (`1066424183653505`, 4/4 sources), monitor (`42907463807788`, `healthy` pour 2026-Q3).
+- Retour arriere: repointer les deux Jobs sur 0.10.19 et 0.10.15 (wheels conserves) et remettre `sources.yaml` dans
+  sa version d'avant la PR #74 (git); procedure en docs/RUNBOOKS.md §6.
+- Point ouvert: le Q4 (pas de rapport aux actionnaires, communique de resultats seulement) n'est teste que sur des
+  depots reconstitues. Idee 9 de docs/BACKLOG.md; rappel programme dans la session Claude Code pour le 2027-02-17.
 Decisions du 2026-10-07 (a ne pas rouvrir sans raison):
 - Collecte P&C des KPI: d'abord gardee manuelle, puis RENDUE AUTOMATIQUE le meme jour a la demande du user (revue
   humaine jugee superflue): voir RUNBOOKS, « Publication P&C automatique ». Aviva (pas de COR trimestriel isole hors Q1)
