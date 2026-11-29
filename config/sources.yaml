@@ -5,9 +5,12 @@ financial_documents:
     allowed_hosts: [www.manulife.com]
     document_types: [quarterly_report, annual_report]
   SLF:
-    source_id: slf_quarterly_reports
-    url: https://www.sunlife.com/en/investors/financial-results-and-reports/quarterly-reports/
-    allowed_hosts: [www.sunlife.com]
+    # sunlife.com refuses automated readers (HTTP 403, DataDome) since 2026-11-21; Sun Life files the same
+    # report to shareholders and earnings release with the SEC (Form 6-K exhibits), read through EDGAR.
+    source_id: slf_sec_edgar_filings
+    url: https://data.sec.gov/submissions/CIK0001097362.json
+    # www.sunlife.com stays approved: the observations already published cite its documents.
+    allowed_hosts: [data.sec.gov, www.sec.gov, www.sunlife.com]
     document_types: [quarterly_report, annual_report]
   GWO:
     source_id: gwo_financial_reports

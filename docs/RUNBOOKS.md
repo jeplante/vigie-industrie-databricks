@@ -116,6 +116,13 @@ Reprendre = meme fichier avec `"UNPAUSED"`. Le `schedule` est remplace en bloc: 
 - Actualites P&C: chaque source est independante; les succes sont publies et l'echec est nomme dans
   `pnc_news_audit.per_source_json` (le Job echoue apres l'ecriture pour declencher le courriel).
 
+- Sun Life (SLF) depuis 0.10.22: sunlife.com refuse tout lecteur automatise (HTTP 403, protection DataDome, observe
+  depuis le 2026-11-21). La Finance et l'actualite officielle SLF lisent donc les depots 6-K de Sun Life sur SEC EDGAR
+  (`sec_edgar.py`): rapport aux actionnaires, sinon communique de resultats (cas du Q4). EDGAR exige une identite
+  declaree avec un contact; la Vigie reprend celle des lecteurs P&C. Un 403 d'EDGAR (`Undeclared Automated Tool`)
+  signale une identite absente ou refusee; un 403 de sunlife.com n'est plus attendu dans les audits. L'actualite SLF
+  se limite desormais a la ligne de resultats du dernier trimestre.
+
 ## 5. Restaurer le dernier etat valide d'une table (Delta)
 
 Les tables Delta gardent leur historique (voyage dans le temps). Procedure type, sur l'entrepot SQL:

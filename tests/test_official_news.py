@@ -20,7 +20,7 @@ def test_custom_cards_and_nested_titles():
 
 def test_empty_source_fails_closed():
     with pytest.raises(ValueError, match='no official investor news'):
-        acquire_official_news('SLF', reader=lambda *args: '')
+        acquire_official_news('GWO', reader=lambda *args: '')
 
 
 def test_hash_is_stable_across_fetches():

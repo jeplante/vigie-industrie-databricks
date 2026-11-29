@@ -14,6 +14,7 @@ from vigie_databricks.finance_discovery import DiscoveredFinancialDocument, disc
 from vigie_databricks.finance_documents import FinancialDocument, create_financial_document
 from vigie_databricks.finance_extraction import EXPECTED_METRICS, extract_document_text, extract_finance_metrics, infer_reporting_period
 from vigie_databricks.insurer_contract import InsurerContract
+from vigie_databricks.sec_edgar import discover_slf_edgar_documents, fetch_sec_json, is_sec_url
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,7 @@ def acquire_live_finance(
     persist_raw: bool,
     page_fetcher: Callable = acquire_discovery_page,
     document_fetcher: Callable = acquire_financial_document,
+    edgar_fetcher: Callable[[str], dict[str, Any]] = fetch_sec_json,
     ai_fallback: Callable[[str, str, str, str, str, list[str]], list[dict[str, Any]]] | None = None,
 ) -> LiveFinanceResult:
     documents: list[FinancialDocument] = []
@@ -98,14 +100,20 @@ def acquire_live_finance(
     discovered_count = fetched_count = unchanged_count = succeeded = 0
     for company_id in sorted(contract.financial_sources):
         source = contract.financial_sources[company_id]
+        # MFC and the SEC-hosted sources give an ordered candidate list, tried newest first; a landing page gives
+        # one latest report.
+        direct = company_id == "MFC" or is_sec_url(source.url)
         try:
-            discovered = (
-                discover_mfc_direct_documents()
-                if company_id == "MFC"
-                else discover_financial_documents(page_fetcher(source), source)
-            )
+            if company_id == "MFC":
+                discovered = discover_mfc_direct_documents()
+            elif company_id == "SLF" and is_sec_url(source.url):
+                discovered = discover_slf_edgar_documents(edgar_fetcher)
+            elif is_sec_url(source.url):
+                raise ValueError("no_sec_discovery_for_company")
+            else:
+                discovered = discover_financial_documents(page_fetcher(source), source)
             discovered_count += len(discovered)
-            selected_documents = discovered if company_id == "MFC" else [_latest_document(discovered)]
+            selected_documents = discovered if direct else [_latest_document(discovered)]
             selected_documents = [item for item in selected_documents if item is not None]
             if not selected_documents:
                 raise ValueError("no_report_with_explicit_period")
@@ -121,7 +129,7 @@ def acquire_live_finance(
                     selected, prior = candidate_document, candidate_prior
                     break
                 except Exception:
-                    if company_id != "MFC":
+                    if not direct:
                         raise
             if fetched is None or selected is None:
                 raise ValueError("no_accessible_official_report")

@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 
 from vigie_databricks.finance_documents import FinancialDocument, create_financial_document
 from vigie_databricks.insurer_contract import InsurerContract
+from vigie_databricks.sec_edgar import SEC_USER_AGENT, is_sec_url
 
 
 ALLOWED_DOCUMENT_CONTENT_TYPES = {"application/pdf", "text/html", "application/xhtml+xml"}
@@ -54,7 +55,9 @@ def acquire_financial_document(
         raise ValueError("timeout_seconds must be between 1 and 60")
     if not 1 <= max_response_bytes <= 25_000_000:
         raise ValueError("max_response_bytes must be between 1 and 25000000")
-    headers = {"User-Agent": "VigieDatabricks/1.0", "Accept": ", ".join(sorted(ALLOWED_DOCUMENT_CONTENT_TYPES))}
+    # EDGAR refuses undeclared automated readers; it gets the Vigie's declared identity.
+    user_agent = SEC_USER_AGENT if is_sec_url(source_url) else "VigieDatabricks/1.0"
+    headers = {"User-Agent": user_agent, "Accept": ", ".join(sorted(ALLOWED_DOCUMENT_CONTENT_TYPES))}
     if etag:
         headers["If-None-Match"] = etag
     if last_modified:

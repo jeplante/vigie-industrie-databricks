@@ -172,6 +172,7 @@ def test_life_official_news_publishes_the_sources_that_answered_and_still_fails(
 
     monkeypatch.setattr(official_news, "acquire_official_news", acquire)
     monkeypatch.setattr(official_news, "acquire_manulife_news", lambda directory: [dict(article, company_id="MFC", article_id="MFC")])
+    monkeypatch.setattr(official_news, "acquire_sunlife_news", lambda: [dict(article, company_id="SLF", article_id="SLF")])
     monkeypatch.setattr(sys, "argv", ["official_news", "--config-directory", "c", "--dry-run", "false"])
     with pytest.raises(ValueError, match="GWO"):
         official_news.main()

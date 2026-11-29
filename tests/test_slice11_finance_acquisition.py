@@ -77,7 +77,7 @@ def test_finance_acquisition_marks_a_304_response_unchanged(monkeypatch) -> None
         load_insurer_contract(ROOT / "config"),
         "SLF",
         "quarterly_report",
-        "https://www.sunlife.com/en/investors/financial-results-and-reports/quarterly-reports/q1.pdf",
+        "https://www.sec.gov/Archives/edgar/data/1097362/000109736226000020/q12026shareholdersreport.htm",
         known_content_hash="a" * 64,
         etag='"prior"',
     )

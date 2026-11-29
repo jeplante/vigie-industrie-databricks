@@ -13,6 +13,14 @@ from vigie_databricks.insurer_contract import load_insurer_contract
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _edgar_with_report(url):
+    if url.endswith(".json") and "submissions" in url:
+        return {"filings": {"recent": {
+            "accessionNumber": ["0001097362-26-000020"], "form": ["6-K"], "reportDate": ["2026-03-31"],
+            "primaryDocument": ["a2026q1form6-kwrap3shareho.htm"]}}}
+    return {"directory": {"item": [{"name": "q12026shareholdersreport.htm", "size": "3800000"}]}}
+
+
 def test_live_finance_selects_latest_report_and_builds_deterministic_candidates(tmp_path):
     contract = load_insurer_contract(ROOT / "config")
     pages = {
@@ -29,7 +37,8 @@ def test_live_finance_selects_latest_report_and_builds_deterministic_candidates(
         document = create_financial_document(contract, company_id, document_type, source_url, "fetched", content=payload, content_type="text/html")
         return FinancialDocumentFetch(document, payload)
 
-    result = acquire_live_finance(contract, {}, persist_raw=False, page_fetcher=page_fetcher, document_fetcher=document_fetcher)
+    result = acquire_live_finance(contract, {}, persist_raw=False, page_fetcher=page_fetcher,
+                                  document_fetcher=document_fetcher, edgar_fetcher=_edgar_with_report)
 
     assert result.sources_succeeded == 4
     assert result.documents_fetched == 4
@@ -67,7 +76,8 @@ def test_live_finance_asks_ai_only_for_metrics_missing_from_deterministic_extrac
         } for metric_id in metric_ids]
 
     result = acquire_live_finance(contract, {}, persist_raw=False, page_fetcher=page_fetcher,
-                                  document_fetcher=document_fetcher, ai_fallback=ai_fallback)
+                                  document_fetcher=document_fetcher, ai_fallback=ai_fallback,
+                                  edgar_fetcher=_edgar_with_report)
 
     assert result.sources_succeeded == 4, result.source_errors
     assert sorted(requests) == [(company_id, ("licat_ratio",)) for company_id in sorted(contract.companies)]
@@ -82,7 +92,8 @@ def test_live_finance_rejects_ai_candidates_for_unrequested_metrics():
         return [{"metric_id": "core_eps"}]
 
     result = acquire_live_finance(contract, {}, persist_raw=False, page_fetcher=page_fetcher,
-                                  document_fetcher=document_fetcher, ai_fallback=ai_fallback)
+                                  document_fetcher=document_fetcher, ai_fallback=ai_fallback,
+                                  edgar_fetcher=_edgar_with_report)
 
     assert result.sources_succeeded == 0
     assert set(result.source_errors.values()) == {"valueerror_ai_candidates_outside_requested_metrics"}
@@ -115,7 +126,7 @@ def _unchanged_run(tmp_path, cached_bytes):
 
     prior_by_url = PriorForEveryUrl()
     return acquire_live_finance(contract, prior_by_url, persist_raw=False, page_fetcher=page_fetcher,
-                                document_fetcher=document_fetcher)
+                                document_fetcher=document_fetcher, edgar_fetcher=_edgar_with_report)
 
 
 def test_unchanged_document_reuses_cached_bytes_with_their_content_type(tmp_path):
@@ -137,14 +148,16 @@ def test_live_finance_isolates_one_failed_source():
     contract = load_insurer_contract(ROOT / "config")
 
     def page_fetcher(source):
-        if source.company_id == "SLF":
-            raise TimeoutError("secret details must not leak")
         return "<p>No reports</p>"
+
+    def edgar_fetcher(url):
+        raise TimeoutError("secret details must not leak")
 
     def document_fetcher(*args, **kwargs):
         raise TimeoutError("unavailable")
 
-    result = acquire_live_finance(contract, {}, persist_raw=False, page_fetcher=page_fetcher, document_fetcher=document_fetcher)
+    result = acquire_live_finance(contract, {}, persist_raw=False, page_fetcher=page_fetcher,
+                                  document_fetcher=document_fetcher, edgar_fetcher=edgar_fetcher)
 
     assert result.sources_succeeded == 0
     assert result.source_errors["SLF"] == "timeouterror_secret_details_must_not_leak"

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import json
 from uuid import uuid4
 from pyspark.sql import SparkSession
-from vigie_databricks.official_news import acquire_official_news, acquire_manulife_news, per_source_status
+from vigie_databricks.official_news import acquire_official_news, acquire_manulife_news, acquire_sunlife_news, per_source_status
 
 COMPANIES = ('MFC', 'SLF', 'GWO', 'IAG')
 TARGET_TABLE = 'workspace.vigie.official_news'
@@ -33,7 +33,12 @@ def main():
     rows, errors = [], {}
     for company in COMPANIES:
         try:
-            rows.extend(acquire_manulife_news(args.config_directory) if company == 'MFC' else acquire_official_news(company))
+            if company == 'MFC':
+                rows.extend(acquire_manulife_news(args.config_directory))
+            elif company == 'SLF':
+                rows.extend(acquire_sunlife_news())
+            else:
+                rows.extend(acquire_official_news(company))
         except Exception as exc:
             errors[company] = type(exc).__name__ + ': ' + str(exc)[:200]
     per_source = per_source_status(COMPANIES, rows, errors)
