@@ -42,9 +42,19 @@ class _TextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.parts: list[str] = []
+        self._hidden = 0
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag in {"style", "script"}:
+            self._hidden += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"style", "script"} and self._hidden:
+            self._hidden -= 1
 
     def handle_data(self, data: str) -> None:
-        self.parts.append(data)
+        if not self._hidden:
+            self.parts.append(data)
 
 
 def extract_finance_metrics(company_id: str, content: str, contract: InsurerContract) -> list[ExtractedMetric]:
@@ -139,7 +149,10 @@ def extract_document_text(content: bytes, content_type: str, *, max_pages: int =
                  for page in reader.pages[:max_pages]]
         return " ".join(parts)[:max_characters]
     if content_type in {"text/html", "application/xhtml+xml"}:
-        return content.decode("utf-8", errors="replace")[:max_characters]
+        # Markup is dropped before the bound: an EDGAR exhibit is mostly tags and styles, so truncating the raw
+        # HTML would cut the report after a few pages.
+        parser = _TextExtractor(); parser.feed(content.decode("utf-8", errors="replace")); parser.close()
+        return re.sub(r"\s+", " ", " ".join(parser.parts)).strip()[:max_characters]
     raise ValueError("unsupported_document_content_type")
 
 

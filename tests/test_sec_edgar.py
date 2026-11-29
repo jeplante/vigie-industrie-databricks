@@ -1,0 +1,141 @@
+"""Sun Life read from SEC EDGAR: discovery, declared identity, HTML text, and the official news row."""
+
+from __future__ import annotations
+
+from urllib.error import HTTPError
+
+import pytest
+
+from vigie_databricks import finance_acquisition, sec_edgar
+from vigie_databricks.finance_extraction import extract_document_text
+from vigie_databricks.official_news import acquire_sunlife_news
+from vigie_databricks.sec_edgar import SLF_SUBMISSIONS_URL, discover_slf_edgar_documents, quarter_of
+
+FOLDER = "https://www.sec.gov/Archives/edgar/data/1097362/"
+
+# Shapes taken from Sun Life's EDGAR record of 2026-11 (accessions, cover names, exhibit names and sizes).
+SUBMISSIONS = {"filings": {"recent": {
+    "accessionNumber": ["0001279569-26-001089", "0001097362-26-000034", "0001097362-26-000032",
+                        "0001279569-26-001042", "0001097362-26-000027", "0001097362-26-000020"],
+    "form": ["6-K", "6-K", "6-K", "6-K", "N-PX", "6-K"],
+    "reportDate": ["2026-11-18", "2026-09-30", "2026-09-30", "2026-11-04", "2026-06-30", "2026-06-30"],
+    "primaryDocument": ["sunlife6k.htm", "a2026q3form6-kwrap3shareho.htm", "a2026q3form6-kwrap1enr.htm",
+                        "sunlife6k.htm", "primary_doc.xml", "a2026q2form6-kwrap3shareho.htm"],
+}}}
+INDEXES = {
+    "000109736226000034": [{"name": "a2026q3form6-kwrap3shareho.htm", "size": "17559"},
+                           {"name": "q32026shareholdersreport.htm", "size": "3807568"},
+                           {"name": "a2026q3certificationinteri.htm", "size": "24697"},
+                           {"name": "hmh-signaturea.jpg", "size": "155777"},
+                           {"name": "0001097362-26-000034-index.html", "size": ""}],
+    "000109736226000032": [{"name": "a2026q3form6-kwrap1enr.htm", "size": "15000"},
+                           {"name": "q32026newsrelease.htm", "size": "900000"}],
+    "000109736226000020": [{"name": "q22026shareholdersreport.htm", "size": "3700000"}],
+}
+
+
+def fake_edgar(requests):
+    def fetch(url):
+        requests.append(url)
+        if url == SLF_SUBMISSIONS_URL:
+            return SUBMISSIONS
+        accession = url.removeprefix(FOLDER).split("/")[0]
+        return {"directory": {"item": INDEXES[accession]}}
+    return fetch
+
+
+def test_discovery_keeps_sun_life_quarter_end_filings_newest_first_report_before_release():
+    requests = []
+    documents = discover_slf_edgar_documents(fake_edgar(requests))
+
+    assert [(item.title, item.source_url.removeprefix(FOLDER)) for item in documents] == [
+        ("SLF Q3 2026 report to shareholders", "000109736226000034/q32026shareholdersreport.htm"),
+        ("SLF Q3 2026 earnings release", "000109736226000032/q32026newsrelease.htm"),
+        ("SLF Q2 2026 report to shareholders", "000109736226000020/q22026shareholdersreport.htm"),
+    ]
+    # The filing agent's 6-Ks and the N-PX are never opened.
+    assert requests == [SLF_SUBMISSIONS_URL] + [f"{FOLDER}{accession}/index.json" for accession in
+                                                ("000109736226000034", "000109736226000032", "000109736226000020")]
+
+
+def test_discovery_is_bounded():
+    requests = []
+    documents = discover_slf_edgar_documents(fake_edgar(requests), max_filings=1)
+    assert [item.title for item in documents] == ["SLF Q3 2026 report to shareholders"]
+    assert len(requests) == 2
+    with pytest.raises(ValueError):
+        discover_slf_edgar_documents(fake_edgar([]), max_filings=0)
+
+
+def test_filing_of_another_kind_is_ignored():
+    submissions = {"filings": {"recent": {"accessionNumber": ["0001097362-26-000040"], "form": ["6-K"],
+                                          "reportDate": ["2026-12-31"], "primaryDocument": ["a2026form6-kwrap.htm"]}}}
+    fetch = lambda url: submissions if url == SLF_SUBMISSIONS_URL else {"directory": {"item": [
+        {"name": "a2026form6-kwrap.htm", "size": "1000"}, {"name": "redemptionnotice.htm", "size": "5000"}]}}
+    assert discover_slf_edgar_documents(fetch) == []
+
+
+@pytest.mark.parametrize(("report_date", "period"), [
+    ("2026-03-31", "2026-Q1"), ("2026-06-30", "2026-Q2"), ("2026-09-30", "2026-Q3"), ("2025-12-31", "2025-Q4"),
+    ("2026-11-04", None), ("", None),
+])
+def test_quarter_of(report_date, period):
+    assert quarter_of(report_date) == period
+
+
+def test_sec_reader_refuses_other_hosts_before_any_request():
+    # conftest replaces read_sec; the original is kept on the module's validator.
+    with pytest.raises(ValueError, match="unapproved SEC URL"):
+        sec_edgar._validate("https://www.sunlife.com/en/")
+    with pytest.raises(ValueError, match="unapproved SEC URL"):
+        sec_edgar._validate("http://www.sec.gov/Archives/")
+    sec_edgar._validate("https://data.sec.gov/submissions/CIK0001097362.json")
+
+
+def test_sec_document_download_declares_the_vigie_identity(monkeypatch):
+    seen = []
+
+    def unchanged(request, timeout):
+        seen.append(request.get_header("User-agent"))
+        raise HTTPError(request.full_url, 304, "Not Modified", {}, None)
+
+    monkeypatch.setattr(finance_acquisition, "urlopen", unchanged)
+    from pathlib import Path
+    from vigie_databricks.insurer_contract import load_insurer_contract
+    contract = load_insurer_contract(Path(__file__).resolve().parents[1] / "config")
+    finance_acquisition.acquire_financial_document(
+        contract, "SLF", "quarterly_report", f"{FOLDER}000109736226000034/q32026shareholdersreport.htm",
+        known_content_hash="a" * 64, etag='"prior"')
+    finance_acquisition.acquire_financial_document(
+        contract, "IAG", "quarterly_report", "https://ia.ca/report.pdf", known_content_hash="a" * 64, etag='"p"')
+
+    assert seen == [sec_edgar.SEC_USER_AGENT, "VigieDatabricks/1.0"]
+    assert "contact" in sec_edgar.SEC_USER_AGENT and "@" in sec_edgar.SEC_USER_AGENT
+
+
+def test_html_text_drops_markup_and_styles_before_the_bound():
+    filler = "<div style='margin:0'>" + "<span style='font-family:Arial'></span>" * 20_000 + "</div>"
+    html = (f"<html><head><style>td {{ color: red }}</style></head><body>{filler}"
+            "<table><tr><td>Underlying net income</td><td>$</td><td>1,146</td></tr></table></body></html>")
+    text = extract_document_text(html.encode(), "text/html", max_characters=200)
+
+    assert text == "Underlying net income $ 1,146"
+
+
+def test_sunlife_news_row_is_the_latest_results_filing():
+    rows = acquire_sunlife_news(fake_edgar([]))
+
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Sun Life — Résultats financiers 2026-Q3"
+    assert rows[0]["source_url"] == f"{FOLDER}000109736226000032/q32026newsrelease.htm"
+    assert rows[0]["company_id"] == "SLF"
+
+
+def test_sunlife_news_fails_closed_without_a_filing():
+    with pytest.raises(ValueError, match="no Sun Life results filing"):
+        acquire_sunlife_news(lambda url: {"filings": {"recent": {}}})
+
+
+def test_app_shows_official_news_hosted_on_sec_gov():
+    from apps.gold_viewer.gold_data import _official_news_filters
+    assert "'www.sec.gov'" in _official_news_filters()[-1]

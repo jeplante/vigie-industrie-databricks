@@ -261,7 +261,8 @@ def fetch_recent_history_all(connection: Any, config: GoldConfig, company_ids: S
     periods = sorted({row["period_id"] for row in rows})[-quarters:]
     return [row for row in rows if row["period_id"] in periods]
 
-OFFICIAL_NEWS_HOSTS = "('www.manulife.com', 'www.sunlife.com', 'www.greatwestlifeco.com', 'ia.ca')"
+# www.sec.gov carries Sun Life's results since 2026-11 (its own 6-K filings): sunlife.com refuses automated readers.
+OFFICIAL_NEWS_HOSTS = "('www.manulife.com', 'www.sunlife.com', 'www.sec.gov', 'www.greatwestlifeco.com', 'ia.ca')"
 
 
 def _official_news_filters() -> list[str]:

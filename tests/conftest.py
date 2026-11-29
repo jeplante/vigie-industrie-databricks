@@ -56,3 +56,11 @@ def cleanup_new_databricks_connect_tables(request):
         ):
             for name in sorted(name for name in disposable if name.startswith(prefix)):
                 spark.sql(f"DROP TABLE IF EXISTS `workspace`.`default`.`{name}`")
+
+
+@pytest.fixture(autouse=True)
+def _no_sec_network(monkeypatch):
+    """No test may reach SEC EDGAR: each one injects its filings, and a forgotten injection fails loudly."""
+    def refuse(url, **kwargs):
+        raise AssertionError(f"test reached SEC EDGAR: {url}")
+    monkeypatch.setattr("vigie_databricks.sec_edgar.read_sec", refuse)
