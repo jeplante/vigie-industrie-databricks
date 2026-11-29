@@ -1,266 +1,185 @@
 # PROJECT HANDOFF - vigie-industrie-databricks
 
-**Mise a jour : 2026-11-29 (America/Toronto)** (section 11; les sections 2 a 10 datent du 2026-09-04)
-**Repo :** `C:\Users\jerom\vigie_databricks`
-**GitHub :** `jeplante/vigie-industrie-databricks`
-**Branche / HEAD de reference :** `main` / `c5057cb` avant integration locale Finance 0.5.0
+**Mise a jour : 2026-11-29 (America/Toronto)**
+**GitHub :** `jeplante/vigie-industrie-databricks`, branche `main`
+**Workspace :** `dbc-aa63f707-8316` (Databricks Free Edition)
 
-> **ETAT VERIFIE.** Les Slices 7 et 8 sont commitees et poussees. Le depot est propre et `main` est synchronisee avec `origin/main`. Le critere des lignes differees de la Slice 8 a ete verifie le 4 septembre 2026 sur le run `937246177868747`.
+> **ETAT VERIFIE le 2026-11-29** en lecture de l'API Jobs, de l'App et de `workspace.vigie`. Le monitor
+> (`42907463807788`) est `healthy` pour 2026-Q3. Ce fichier decrit l'etat; les procedures sont dans
+> `docs/RUNBOOKS.md` et les idees dans `docs/BACKLOG.md`. Le code et la configuration executable font autorite.
 
 ## 1. Objectif
 
-Ce fichier est la memoire technique canonique du projet. Il permet a une nouvelle tache Codex, ChatGPT ou GitHub Copilot de reprendre sans reconstruire les decisions des Slices 0 a 6.
+Ce fichier est la memoire technique canonique du projet : il permet a une nouvelle session (Claude Code, Codex,
+ChatGPT, Copilot) de reprendre sans reconstruire les decisions.
 
-Le projet combine un pipeline financier Bronze/Silver/Gold, une App Databricks Streamlit en lecture seule et un pipeline News avec enrichissement IA natif Databricks.
+La Vigie surveille quatre assureurs vie canadiens (MFC, SLF, GWO, IAG) et, dans un domaine isole, quatre assureurs
+P&C (IFC, AV, TD, DFY) :
 
-## 2. Etat des Slices
+- KPI financiers trimestriels tires des rapports officiels, publies en Bronze/Silver/Gold;
+- actualites officielles et medias sectoriels, vie et P&C;
+- App Databricks Streamlit en lecture seule, avec un chat borne de chaque cote;
+- monitor d'exploitation qui fait echouer son Job (et donc envoie un courriel) a la moindre alerte.
 
-| Slice | Resultat | Git |
-|---|---|---|
-| 0 - Fondation | Terminee et validee | `d6a2146` |
-| 1 - Bronze | Terminee, durcie, validee | `bc28df3` |
-| 2 - Silver | Terminee et validee | `035a6b6` |
-| 3 - Gold | Terminee et validee | `96aafa9` |
-| 4 - Job financier | Terminee et validee | `2933dc1` |
-| 5 - App + Unity Catalog | Terminee et validee | `d7971d1` |
-| 6 - News + IA | Terminee, validee, poussee | `1135f73` |
-| 7 - News live | Terminee et validee | `32a9e5b` |
-| 8 - Observabilite IA | Terminee et validee | `b492753` |
-| 9 - Fiabilite sorties IA | Terminee et validee | `HEAD` |
-| 10 - Contrat vigie assurance | Integre localement, politique produit versionnee | travail courant 0.5.0 |
-| 11 - Acquisition documents Finance | Retrieval borne teste hors ligne; live non active | travail courant 0.5.0 |
-| 12 - Extraction deterministe | Integree localement; fixtures seulement | travail courant 0.5.0 |
-| 13 - Publication atomique | Point d'entree, audit et last-known-good integres localement | travail courant 0.5.0 |
-| 14 - Secours IA Finance | Contrat local Databricks Model Serving; appel live non valide | travail courant 0.5.0 |
-| 15 a 17 - News assureurs a exploitation | Non commencees | - |
+## 2. Etat des tranches
 
-Le commit Slice 6 porte le message peu descriptif `update`, mais contient exactement les 20 chemins attendus : 586 insertions et 4 suppressions. La Slice 8 arrive via deux commits au message identique (`3f59d0b`, `d16e550`) reconcilies par le merge `b492753`. Ne pas reecrire l'historique pour renommer ces commits.
+Les Slices 0 a 18 sont integrees dans `main`. Le detail historique est dans git et dans les plans de tranche
+(`docs/SLICE7_PLAN.md` a `docs/SLICE9_PLAN.md`, `docs/PNC_BUILD_PLAN.md`, `docs/SLICE18_PNC_UI_ALIGNMENT.md`,
+`docs/superpowers/plans/`).
 
-## 3. Architecture durable
+| Tranches | Contenu |
+|---|---|
+| 0 a 5 | Fondation, Bronze/Silver/Gold Finance, Job Finance, App en lecture seule, schema durable `workspace.vigie` |
+| 6 a 9 | Pipeline News medaillon avec enrichissement IA, budget d'appels et audit (legacy, voir section 3) |
+| 10 a 14 | Contrat assureurs versionne, acquisition et extraction deterministe des rapports, validation et publication avec last-known-good, secours IA Finance (`docs/INSURER_VIGIE_ROADMAP.md`) |
+| 15 | Actualites officielles des assureurs (puis medias sectoriels, tache `editorial_news`) |
+| 16 | Experience de vigie dans l'App (comparaisons, historique, provenance, sante, chat) |
+| 17 | Orchestration et exploitation : schedules, courriels d'echec, monitor, retention |
+| 18 | Alignement de l'interface P&C sur la vie |
+| P&C | Domaine isole IFC, AV, TD, DFY (`docs/PNC_BUILD_PLAN.md`), publication automatique depuis le 2026-10-07 |
+
+Depuis : version du paquet **0.10.22** (`pyproject.toml`). Derniers changements notables : monitor qui accepte un
+trimestre plus recent que prevu (PR #73), exercice de retour arriere de l'App (PR #72), Sun Life lue sur SEC EDGAR
+(PR #74, 2026-11-29).
+
+## 3. Architecture
 
 ```text
-Donnees financieres
-  -> workspace.vigie.bronze_observations
-  -> workspace.vigie.silver_observations
-  -> workspace.vigie.gold_observations
-  -> App Streamlit (lecture seule)
+Finance vie (vigie-finance-live, quotidien)
+  rapports officiels (manulife.com, SEC EDGAR pour Sun Life, greatwestlifeco.com/canadalife.com, ia.ca)
+  -> financial_documents + volume finance_raw (PDF/HTML bruts, retention 365 j)
+  -> extraction deterministe (secours IA borne, 0 appel en regime normal)
+  -> bronze_observations -> silver_observations -> gold_observations   (audit : finance_run_audit)
+  Historique : finance_history_candidates -> finance_history_validated (vigie-finance-history-publish, manuel)
 
-News
-  -> workspace.vigie.bronze_news
-  -> workspace.vigie.silver_news
-  -> workspace.vigie.news_ai_enrichment (audit : workspace.vigie.news_ai_run_audit)
-  -> workspace.vigie.gold_news
-  -> section News de l'App (lecture seule)
+Actualites vie (vigie-official-investor-news, toutes les 6 h)
+  -> official_news (audit official_news_audit, statut par source)
+  -> editorial_news (medias sectoriels)
+
+P&C (vigie-pnc-news, quotidien) - domaine isole, config/pnc
+  -> pnc_official_news, pnc_editorial_news (audit pnc_news_audit)
+  -> pnc_financial_documents + volume pnc_finance_raw -> pnc_candidates -> pnc_gold_observations (audit pnc_run_audit)
+
+App vigie-gold-viewer (lecture seule, SQL Warehouse) <- tables publiees ci-dessus
+Monitor (vigie-operations-monitor) -> operations_monitor_audit
 ```
+
+Tables legacy conservees mais plus alimentees ni affichees : `bronze_news`, `silver_news`, `news_ai_enrichment`,
+`news_ai_run_audit`, `gold_news` (pipeline Statistique Canada des Slices 6 a 9, retire le 2026-09-06, voir
+`docs/NEWS_DECOMMISSION.md`). L'App garde `news_ai_run_audit` dans sa configuration.
 
 Principes :
 
-- logique metier dans `src/vigie_databricks`;
-- points d'entree de taches minces;
-- tables durables dans `workspace.vigie`;
-- objets de tests isoles par UUID et supprimes au teardown;
-- Jobs Finance et News independants;
-- App strictement read-only;
-- modele IA configurable et appels idempotents;
-- appels modele plafonnes par run (`max_model_calls`, defaut 10) et audites par `job.run_id`;
-- aucun secret OpenAI externe.
+- logique metier dans `src/vigie_databricks`, points d'entree de taches minces dans `tasks/`;
+- tables durables dans `workspace.vigie`; objets de test isoles par UUID et supprimes au teardown;
+- App strictement en lecture seule; aucun pipeline declenche par l'App;
+- publication Finance : un lot incomplet (une source ou un KPI attendu manquant) n'avance pas Bronze/Silver/Gold et
+  preserve la derniere publication valide. **Elle n'est pas atomique entre tables** (trois ecritures successives);
+- actualites : les sources qui repondent sont publiees, une source en echec est nommee et fait echouer le Job;
+- P&C isole : configuration, volume, tables et chat separes; seul `pnc_discovery.USER_AGENT` est reutilise par
+  `sec_edgar.py`;
+- valeur absente = `N/A` explicite, jamais une valeur d'une autre periode;
+- modele IA : `databricks-gpt-oss-20b` heberge par Databricks, aucune API externe ni cle.
 
-## 4. Environnement local
+## 4. Environnement de travail
 
-- Repo cible : `C:\Users\jerom\vigie_databricks`.
-- Ancien repo : `C:\Users\jerom\vigie_industrie`, lecture seule.
-- Python cible : 3.12.
-- Profil Databricks : `jeplante`.
-- CLI disponible dans l'extension VS Code Databricks.
-- Warehouse : Serverless Starter Warehouse, ID `9afffea8b155f79d`.
-- App : `vigie-gold-viewer`.
-- Databricks Connect est le gate Spark/Delta principal.
-- Java/Spark local reste optionnel.
+- Python 3.12; installation `python -m pip install -e ".[dev,local_spark]"` (l'extra `local_spark` est requis meme
+  hors Spark : les tests importent le code Spark a la collecte).
+- Gate local (comme la CI GitHub) : `python -m pytest -m "not databricks_connect and not databricks_runtime" -q`.
+  La CI fixe Java 17. Un `module not found: io.delta#delta-spark` en CI est un echec reseau de Maven : relancer.
+- Gate Databricks Connect : `python -m pytest -m databricks_connect -q -rs` (acces workspace requis).
+- Aucun test ne doit atteindre SEC EDGAR : `tests/conftest.py` fait echouer tout acces reseau a `sec_edgar`.
+- Poste local historique : repo `C:\Users\jerom\vigie_databricks`, profil CLI `jeplante`, CLI fourni par l'extension
+  VS Code Databricks. Les sessions Claude Code dans le cloud n'ont pas le CLI : elles passent par l'API REST,
+  authentifiee par le proxy.
+- SQL Warehouse : Serverless Starter Warehouse `9afffea8b155f79d`.
 
 ## 5. Objets et ressources Databricks
 
-### Unity Catalog
+### Unity Catalog (`workspace.vigie`)
 
-Objets financiers :
+- Finance vie : `financial_documents`, `finance_run_audit`, `bronze_observations`, `silver_observations`,
+  `gold_observations`, `finance_history_candidates`, `finance_history_validated`, `finance_history_publish_audit`.
+- Actualites vie : `official_news`, `official_news_audit`, `editorial_news`.
+- P&C : `pnc_financial_documents`, `pnc_candidates`, `pnc_gold_observations`, `pnc_run_audit`,
+  `pnc_official_news`, `pnc_editorial_news`, `pnc_news_audit`.
+- Exploitation : `operations_monitor_audit`.
+- Volumes : `finance_raw`, `pnc_finance_raw`.
+- Legacy (voir section 3) : `bronze_news`, `silver_news`, `news_ai_enrichment`, `news_ai_run_audit`, `gold_news`.
 
-- `workspace.vigie.bronze_observations`;
-- `workspace.vigie.silver_observations`;
-- `workspace.vigie.gold_observations`.
+### Jobs (heure de Toronto, etat du 2026-11-29)
 
-Objets News :
+| Job | ID | Schedule | Wheel | Taches |
+|---|---|---|---|---|
+| vigie-finance-live | `319208446632488` | 06:15 quotidien | 0.10.22 | `finance_live` |
+| vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.20 | `pnc_news` -> `pnc_acquire` |
+| vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.8 | `app_start` |
+| vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.21 | `operations_monitor` |
+| vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.22 | `official_news` -> `editorial_news` |
+| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.19 | `finance_history_extract` -> `finance_history_publish` |
+| vigie-pnc-acquisition-review | `313136866676385` | aucun (heritage de la revue P&C manuelle) | 0.10.8 | `pnc_acquire` |
 
-- `workspace.vigie.bronze_news`;
-- `workspace.vigie.silver_news`;
-- `workspace.vigie.news_ai_enrichment`;
-- `workspace.vigie.news_ai_run_audit`;
-- `workspace.vigie.gold_news`.
-
-Comptes confirmes le 4 septembre : Finance 3/3/2; News 45/45/45/45.
-
-### Jobs
-
-Job financier :
-
-- nom versionne : `vigie-slice4-bronze-silver-gold`;
-- ID : `319208446632488`;
-- template : `databricks_slice4_job.template.json`;
-- chaine : Bronze -> Silver -> Gold.
-
-Job News :
-
-- nom : `vigie-slice6-news-ai`;
-- ID : `1118291153119927`;
-- template : `databricks_slice6_news_job.template.json`;
-- chaine : Bronze News -> Silver News -> IA -> Gold News;
-- schedule actif : `0 0 0/6 * * ?` (`America/Toronto`), UNPAUSED;
-- budget IA : `max_model_calls=10`, audit `workspace.vigie.news_ai_run_audit`;
-- wheel deploye : `vigie_databricks_foundation-0.4.0-py3-none-any.whl`.
+- Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
+- Les wheels sont versionnes et jamais ecrases, dans `vigie_databricks_finance/` (vie et monitor) et
+  `vigie_pnc/<version>/` (P&C) sous le dossier utilisateur du workspace.
+- La configuration lue par les Jobs vie est le dossier `vigie_databricks_finance/config` du workspace : il n'est
+  pas versionne. Le garder identique a `config/` du depot (verifie le 2026-11-29).
+- Les fichiers `databricks_*.json` du depot sont des gabarits : leurs wheels ne refletent pas l'etat deploye.
 
 ### App
 
-- nom : `vigie-gold-viewer`;
-- URL connue : `https://vigie-gold-viewer-7474651721951651.aws.databricksapps.com`;
-- resource binding : `sql_warehouse`;
-- configuration versionnee : `workspace.vigie.gold_observations` et `workspace.vigie.gold_news`;
-- panneau sante read-only du dernier audit IA (`workspace.vigie.news_ai_run_audit`);
-- service principal : `app-338nse vigie-gold-viewer`
-  (`c3560961-d1b6-4253-8b9a-d299f857f393`);
-- privileges read-only verifies : `USE_SCHEMA` sur `workspace.vigie` et
-  `SELECT` sur `gold_observations`, `gold_news` et `news_ai_run_audit`;
-- aucun pipeline declenche par l'App.
+- nom : `vigie-gold-viewer`; URL : `https://vigie-gold-viewer-7474651721951651.aws.databricksapps.com`;
+- ressources : `sql_warehouse` et `vigie_chat_endpoint` (droit CAN_QUERY sur le modele de chat);
+- service principal : `app-338nse vigie-gold-viewer` (`c3560961-d1b6-4253-8b9a-d299f857f393`), SELECT seulement
+  sur les tables qu'elle lit (`docs/RUNBOOKS.md` §8);
+- source deployee : `vigie_gold_viewer` sous le dossier utilisateur du workspace, identique a `apps/gold_viewer`
+  au 2026-11-29 (deploiement `01f1ec1226261a2a96adfebf3a0477da`);
+- l'App coute 0,5 DBU/h tant qu'elle tourne; `vigie-app-start` la demarre avant le monitor.
 
-## 6. Slices 0 a 6
+## 6. Sources
 
-### Slice 0 - Fondation
+| Assureur | Finance | Actualites officielles |
+|---|---|---|
+| MFC | rapport aux actionnaires `MFC_SR_YYYY_QN_EN.pdf`, sondage borne a 6 trimestres | communique de resultats (PDF) |
+| SLF | 6-K de Sun Life sur SEC EDGAR (`sec_edgar.py`) : rapport aux actionnaires, sinon communique de resultats | une ligne de resultats tiree du 6-K |
+| GWO | page des rapports financiers (greatwestlifeco.com, documents sur canadalife.com) | salle de presse |
+| IAG | page des relations investisseurs ia.ca | salle de presse (API mensuelle) |
 
-Squelette du repo, package Python, `pyproject.toml`, `databricks.yml`, architecture et tests. Decision : petites slices, notebooks minces et logique dans le package.
+- Sun Life : sunlife.com refuse tout lecteur automatise depuis le 2026-11-21 (DataDome). EDGAR exige une identite
+  declaree avec contact. `www.sunlife.com` reste un hote autorise pour les observations deja publiees. Le Q4 n'est
+  pas encore eprouve (idee 9 du backlog).
+- P&C : rapports et salles de presse d'Intact, Aviva Canada, TD Assurance et Definity, definis dans `config/pnc/`.
+  Canadian Underwriter refuse les lecteurs automatises et n'est pas utilise.
+- Lacunes structurelles assumees, affichees comme telles : Aviva (pas de ratio combine trimestriel isole hors Q1,
+  ratios semestriels et annuels publies a part), TD (segment combine), pertes catastrophiques publiees par TD seul,
+  ROE operationnel sur douze mois glissants.
 
-### Slice 1 - Bronze
+## 7. Exploitation et surveillance
 
-Ingestion Delta idempotente, deduplication et audit. Le hardening a distingue idempotence d'etat et no-op operationnel : un rerun identique produit zero insertion et zero mise a jour.
-
-### Slice 2 - Silver
-
-Normalisation et validation Bronze -> Silver, protegee par tests unitaires et Databricks Connect.
-
-### Slice 3 - Gold
-
-Mart comparatif deterministe par entreprise et metrique : periodes/valeurs courantes et precedentes, changements, direction et audit.
-
-### Slice 4 - Job financier
-
-Orchestration native Bronze -> Silver -> Gold. Les anciens objets `workspace.default.vigie_slice4_*` ont ete remplaces par le contrat durable en Slice 5.
-
-### Slice 5 - App et housekeeping
-
-App Streamlit en lecture seule via SQL Warehouse. Creation de `workspace.vigie`, migration vers les objets durables et cleanup automatique des tables de test UUID. Cause racine traitee : accumulation d'objets de tests dans `workspace.default`.
-
-### Slice 6 - News et IA
-
-Acceptance sur fixture RSS de deux articles. Pipeline Bronze/Silver/IA/Gold News. Endpoint natif `databricks-gpt-oss-20b`, sortie JSON stricte, validation stricte et provenance conservee.
-
-Identite d'enrichissement : `article_id + content_hash + prompt_version + model_name`. Un rerun identique a produit `model_calls=0`.
-
-Derniers gates connus :
-
-- 25 tests locaux;
-- 9 tests Databricks Connect;
-- Job News SUCCESS;
-- App RUNNING et HTTP 200;
-- comptes financiers inchanges;
-- modules financiers `bronze.py`, `silver.py`, `gold.py` inchanges;
-- aucun secret externe ni dependance OpenAI.
-
-### Slice 7 - News live
-
-Deux feeds Atom du Quotidien de Statistique Canada (Fabrication, Commerce
-international), acquisition bornee a 25 articles par source et par run,
-schedule 6 h actif. Contrat IA `slice7-news-enrichment-v2`. Details et
-acceptation dans `docs/SLICE7_PLAN.md`.
-
-### Slice 8 - Observabilite et budget IA
-
-Budget dur `max_model_calls=10` par run, selection deterministe par
-`article_id`, statut `budget_deferred` sans appel modele, table d'audit
-`workspace.vigie.news_ai_run_audit` (une ligne idempotente par `job.run_id`)
-et panneau sante read-only dans l'App. Wheel `0.4.0`. Details dans
-`docs/SLICE8_PLAN.md`.
-
-Derniers gates connus :
-
-- acceptation budget zero : run `433107641891201`, 0 appel, 43 succes
-  conserves, 2 lignes differees;
-- traitement progressif des differees : run manuel `937246177868747` du
-  2026-09-04, `model_calls=2` sur budget 10, 43 succes non retraites,
-  0 ligne differee restante, tables reconciliees a 45;
-- la cause des 2 `invalid_output` recurrents est diagnostiquee et corrigee
-  en Slice 9 (voir `docs/SLICE9_PLAN.md`).
-
-## 7. Verification Databricks du 3 septembre 2026
-
-Confirme :
-
-- `HEAD` et `origin/main` = `1135f73`;
-- arbre de travail propre avant ajout de la documentation;
-- commit Slice 6 contient les 20 fichiers attendus;
-- les deux Jobs existent avec leurs bons noms, parametres et objets durables;
-- dernier run du Job financier : `SUCCESS`;
-- dernier run du Job News : `SUCCESS`;
-- Job News sans schedule;
-- les sept tables Delta managees existent;
-- comptes Finance 3/3/2 et News 2/2/2/2;
-- App `vigie-gold-viewer` presente avec le bon Warehouse et la bonne URL;
-- Warehouse `9afffea8b155f79d` present.
-
-Etat d'exploitation :
-
-- Warehouse `STOPPED` par auto-stop, zero session active;
-- App `UNAVAILABLE`, compute `STOPPED`, message : arret en raison du statut workspace/account;
-- aucun Job, App, Warehouse ou modele n'a ete demarre pendant le gate;
-- un smoke UI demandera un redemarrage explicite de l'App et possiblement du Warehouse.
-
-## 7.1 Verification Databricks du 4 septembre 2026
-
-Confirme :
-
-- run manuel du Job News `937246177868747` : `SUCCESS`;
-- audit : `model_calls=2` <= `max_model_calls=10`, `deferred_rows=0`;
-- les 2 lignes `budget_deferred` de l'acceptation budget zero ont ete
-  traitees (statut final `invalid_output`, memes 2 articles qu'a la
-  baseline Slice 8);
-- aucun appel modele pour les 43 enrichissements deja reussis;
-- aucune duplication d'audit pour un meme `run_id`;
-- comptes reconcilies : Bronze/Silver/Enrichissement/Gold News a 45;
-- schedule News actif (`0 0 0/6 * * ?`, `America/Toronto`, UNPAUSED);
-- App `vigie-gold-viewer` RUNNING, compute ACTIVE;
-- pipeline financier et Job financier inchanges.
-
-## 7.2 Verification Databricks de la Slice 9 - 4 septembre 2026
-
-Confirme :
-
-- wheel `vigie_databricks_foundation-0.4.1-py3-none-any.whl` actif dans le
-  Job News;
-- run manuel `732901390317600` : `SUCCESS`;
-- les 2 articles Survey Methodology auparavant `invalid_output` sont
-  maintenant `succeeded` avec categories `["other"]`;
-- audit : 45 entrees, `model_calls=2` <= budget 10, 45 succes, 0 erreur,
-  0 sortie invalide et 0 differee;
-- les 43 enrichissements deja reussis n'ont pas ete retraites;
-- comptes Bronze/Silver/Enrichissement/Gold News reconcilies a 45;
-- pipeline financier et Job financier inchanges.
+- Le monitor (06:45) controle : publication Finance `current`, quatre sources Finance, KPI du trimestre attendu
+  (`current_quarter_incomplete`), valeurs anormales (`current_value_anomalous`), App disponible
+  (`app_unavailable`), fraicheur des actualites (`news_stale`), pic de calcul (`usage_spike`, seuil de 30 DBU/jour),
+  et les alertes P&C (`pnc_quarter_incomplete`, `pnc_value_anomalous`, `pnc_results_announced`).
+- Trimestre attendu : celui termine depuis au moins 50 jours (`REPORTING_LAG_DAYS`). Un trimestre plus recent que
+  prevu n'est pas une alerte (PR #73).
+- Une tache en echec est reessayee une fois par la plateforme : deux lignes d'audit par run en echec persistant.
+- Free Edition : quota d'usage non publie; un depassement arrete le calcul pour le reste de la journee.
+- Verification quotidienne, pause, relance, restauration Delta, retour arriere du wheel ou de l'App, droits et
+  exercice de panne : `docs/RUNBOOKS.md`.
 
 ## 8. Decisions structurantes
 
-1. Tester, revoir, commiter et pousser chaque slice avant la suivante.
-2. Utiliser Databricks Connect comme gate Spark/Delta.
-3. Garder les objets durables dans `workspace.vigie`.
-4. Nettoyer automatiquement les objets UUID de tests.
-5. Garder l'App en lecture seule.
-6. Separer les Jobs Finance et News.
-7. Sauter les appels IA si contenu, prompt et modele sont inchanges.
-8. Ne pas ajouter scoring, sentiment, RAG ou agent sans besoin valide.
-9. Plafonner les appels modele par run et auditer chaque execution par `job.run_id`.
+1. Tester, revoir, commiter et pousser chaque tranche avant la suivante; une PR par tranche.
+2. Databricks Connect est le gate Spark/Delta; le deploiement et le live se valident a part, par dry-run.
+3. Objets durables dans `workspace.vigie`; nettoyage automatique des objets de test UUID.
+4. App en lecture seule.
+5. Jobs independants par domaine (Finance, actualites, P&C, monitor).
+6. Extraction deterministe d'abord; IA seulement pour les KPI manquants, plafonnee par run et auditee.
+7. Pas de scoring, sentiment, RAG ou agent sans besoin valide.
+8. Un KPI absent reste `N/A`; aucune substitution d'une autre periode ou d'un autre perimetre.
+9. Publication P&C automatique depuis le 2026-10-07 (`pnc_discovery.py`, `pnc_auto_review.py`), sur decision du
+   user; la fiche manuelle `config/pnc/reviewed_evidence.yaml` reste pour les exceptions.
+10. Quand un site ferme l'acces, chercher une source officielle equivalente; ne jamais contourner une protection.
 
 ## 9. Risques et lecons
 
@@ -268,156 +187,21 @@ Confirme :
 - L'isolation UUID sans cleanup peut saturer Unity Catalog.
 - Un probe de connectivite ne doit pas devenir une dependance produit.
 - Une erreur IA doit etre persistee sans corrompre Silver.
-- Les droits d'utilisation des feeds live doivent etre valides avant adoption.
+- Les droits d'utilisation des sources live doivent etre valides avant adoption.
 - Ne jamais reset/clean le repo sans verifier les changements utilisateur.
 - Ne jamais conclure qu'un Job est sain a partir d'un ancien snapshot.
 - Un site d'assureur peut fermer l'acces aux lecteurs automatises sans preavis (Sun Life, DataDome, 2026-11-21):
   chercher une source officielle equivalente (SEC EDGAR) plutot que contourner la protection.
+- Retirer un hote autorise peut invalider des observations deja publiees qui le citent.
+- Un wheel monte en version emporte tous les changements depuis le wheel deploye : comparer les modules du Job
+  avant de deployer.
+- Le dossier de configuration du workspace n'est pas versionne : le comparer au depot avant de le modifier.
+- Le monitor doit tolerer le calendrier reel de publication (ecart de 50 jours, trimestre plus recent accepte).
 
 ## 10. === RESUME HERE ===
 
-### Etat
-
-Slices 7, 8 et 9 terminees et verifiees. Tous les criteres d'acceptation de
-la Slice 8 sont confirmes, dont le traitement progressif des lignes
-differees. La Slice 9 a corrige les 2 `invalid_output` recurrents : le run
-`732901390317600` a consomme 2 appels sur budget 10, a conserve les 43
-succes existants et a enrichi les 2 lignes restantes avec `["other"]`.
-
-### Action 1 - Surveiller les runs planifies
-
-Le schedule 6 h est actif. Surveiller les prochaines lignes de
-`workspace.vigie.news_ai_run_audit` : `model_calls <= 10`, compteurs
-reconcilies, aucune source en echec.
-
-### Action 2 - Prochaine portee
-
-La feuille de route du produit cible est dans
-`docs/INSURER_VIGIE_ROADMAP.md`. Les choix produit des Slices 10 a 14 sont
-versionnes dans `config/finance_policy.yaml`. La prochaine action est le gate
-Databricks du wheel 0.5.0 et du point d'entree `finance_publish` sur fixture :
-tests Databricks Connect, run borne, rerun idempotent, audit
-`workspace.vigie.finance_run_audit`, documents
-`workspace.vigie.financial_documents`, reconciliation et verification du
-last-known-good. Le Job reste sans schedule. L'acquisition live ne
-sera activee qu'apres ce gate. Ne pas ajouter RAG, agent, sentiment ou scoring.
-
-### Validation locale et Databricks Connect de la version 0.5.0
-
-Confirme le 4 septembre 2026 :
-
-- suite locale hors marqueurs Databricks reussie;
-- wheel `vigie_databricks_foundation-0.5.0-py3-none-any.whl` construit;
-- gate Databricks Connect complet reussi, sauf l'acceptation News live
-  volontairement desactivee par `RUN_SLICE7_LIVE`;
-- upserts Delta idempotents confirmes pour les documents et l'audit Finance;
-- regression Spark Connect News corrigee par un schema Bronze explicite;
-- tables de test UUID nettoyees;
-- wheel, configuration et fixture televerses dans
-  `/Users/jerome.plante@hotmail.com/vigie_databricks_finance`;
-- Job Finance `319208446632488` migre vers `finance_publish` et wheel 0.5.0;
-- premier run `647115018039226` SUCCESS : 4 insertions, comptes
-  Bronze/Silver/Gold 7/7/6, aucune ligne rejetee, reconciliations a zero;
-- rerun `429054234619694` SUCCESS : zero insertion, zero mise a jour, zero
-  suppression et comptes inchanges 7/7/6;
-- deux lignes `current` dans `workspace.vigie.finance_run_audit`, une par run;
-- aucun schedule Finance actif.
-- CI GitHub requiert l'extra `local_spark` car les modules de tests importent
-  le code Spark pendant la collecte, meme lorsque les marqueurs Databricks sont
-  exclus.
-
-Prochaine action : implementer et accepter la chaine d'acquisition live vers
-`workspace.vigie.financial_documents` et le volume brut avant toute activation
-du schedule. Conserver le mode fixture comme acceptance reproductible.
-
-### Finance live 0.6.3 - validation du 5 septembre 2026
-
-- sources officielles mises a jour pour Great-West et iA; Sun Life accepte les
-  periodes compactes comme `q226`;
-- Job `319208446632488` migre vers `finance_live`, wheel 0.6.3, mode par defaut
-  `dry_run=true`, toujours sans schedule;
-- Volume `workspace.vigie.finance_raw` cree;
-- dry-run `299021816442080`: 3 sources valides sur 4, 15 KPI, Manuvie rejetee
-  (`no_report_with_explicit_period`) car sa page anti-bot ne fournit aucun
-  rapport au client automatise;
-- runs persistants `895665963091838` et `857444811722347`: 3 PDF conserves,
-  3/4 sources, 15 KPI, puis 2 documents `unchanged` et 1 retente avec le meme
-  hash; audits `stale`;
-- Gold preserve a 6 lignes. Ne pas activer le schedule avant validation de la
-  quatrieme source Manuvie.
-
-### Finance live 0.6.4 - mise en production du 5 septembre 2026
-
-- endpoint officiel Manuvie: rapport aux actionnaires
-  `MFC_SR_YYYY_QN_EN.pdf`, avec sondage borne aux six trimestres les plus
-  recents et arret au premier PDF valide;
-- dry-run `987606988079233` SUCCESS: 4/4 sources, 20 KPI, aucune erreur;
-- runs persistants `536588018199228` et `670694216184031` SUCCESS;
-- rerun: zero insertion ou mise a jour Bronze/Silver/Gold, reconciliations a
-  zero, 3 documents `unchanged`, un document retente avec hash identique;
-- comptes finaux Bronze/Silver/Gold: 27/27/23;
-- schedule quotidien `0 15 6 * * ?`, `America/Toronto`, `UNPAUSED`, avec
-  `dry_run=false`.
-
-### Finance live 0.7.0 - exploitation du 5 septembre 2026
-
-- run persistant `340701954183438` SUCCESS: audit `current`, 4/4 sources,
-  20 observations candidates, 1 document `fetched`, 3 `unchanged`;
-- aucune insertion ou mise a jour Bronze/Silver/Gold et reconciliations a zero;
-- `ai_model_calls=0`: aucun appel IA inutile; `retention_deleted_files=0` car
-  aucun PDF n'avait depasse 365 jours;
-- alertes courriel du Job en cas d'echec; une source manquante provoque l'echec
-  du Job et utilise la meme alerte;
-- retention executee a chaque run persistant: PDF bruts apres 365 jours,
-  documents `failed` apres 30 jours et audits `stale` apres 90 jours; les audits
-  `current` sont conserves;
-- App enrichie avec sante Finance et provenance par KPI: fraicheur, periode et
-  lien vers le document officiel;
-- le premier run planifie suivant est attendu le 6 septembre 2026 apres 06:15
-  `America/Toronto`; son statut ne doit etre declare SUCCESS qu'apres controle
-  effectif du run et de son audit.
-- reprise locale: 73 tests hors Spark/Connect passes. Le confinement des chemins
-  de retention utilise maintenant les chemins resolus; wheel reconstruit et televerse.
-- CLI retrouve dans `.vscode/extensions/databricks.databricks-2.16.0-win32-x64/bin`.
-  Droits SELECT accordes aux deux tables via le client ID du service principal.
-- deploiement App `01f1a957840b1ca7b7768a039ab34854` SUCCEEDED et App RUNNING,
-  verifies le 5 septembre; schedule et notifications d'echec confirmes via API.
-
-### Etat live observe - 6 octobre 2026 (lecture seule)
-
-Jobs (workspace `dbc-aa63f707-8316`) :
-
-| Job | Schedule | Derniers runs observes |
-|---|---|---|
-| vigie-finance-live | 06:15 UNPAUSED | SUCCESS du 3 au 6 octobre; audit `current`, 4/4 sources |
-| vigie-official-investor-news | toutes les 6 h UNPAUSED | SUCCESS (4 runs du 6 octobre) |
-| vigie-operations-monitor | 06:45 UNPAUSED | FAILED du 3 au 6 octobre au moins (voir ci-dessous) |
-| vigie-editorial-news | (supprime le 2026-10-07) | remplace par la tache editorial_news du Job vigie-official-investor-news |
-| vigie-pnc-acquisition-review | aucun | 2 derniers runs FAILED (20 et 21 septembre) |
-| vigie-finance-history-publish | aucun | non examine |
-
-Le monitor d'exploitation echouait par conception : il exigeait les KPI du
-dernier trimestre civil termine des le lendemain de sa fin. Des le 1er octobre
-il reclamait donc le 2026-Q3 (publie en novembre) et levait 4 alertes critiques
-par jour pour MFC, SLF, GWO et IAG, ce qui noyait la vraie alerte
-`app_unavailable` (App arretee a 06:45 le 6 octobre, RUNNING plus tard le meme
-jour). Correctif fusionne (PR #21) : le trimestre attendu est celui termine
-depuis au moins 50 jours (`REPORTING_LAG_DAYS`). **Le Job deploye garde
-l'ancienne logique tant que le wheel n'est pas reconstruit et redeploye.**
-
-L'App : cache `st.cache_data` de 300 s sur les lectures publiees et sur les
-audits/alertes (PR #19); rerun apres 60 s de 6,2 s a 1,3 s. Le premier
-chargement local reste d'environ 11 s (connexion).
-
-### Mesures de performance de l'App - 6 octobre 2026
-
-Cache `st.cache_data` de 300 s (PR #19). Avec le warehouse chaud, ouvrir la
-connexion coute environ 1,7 s (profil 0,95 s, session 0,7 s) et chaque requete
-0,2 a 0,5 s; le premier chargement de la page vie reste de l'ordre de 5 s. Le
-surcout de 8 a 10 s observe en debut de journee etait le demarrage a froid du
-warehouse serverless arrete. Executer 8 requetes sur 4 threads avec une seule
-connexion fonctionne (3,6 s a 2,2 s), mais le gain est trop faible pour justifier
-un changement de `gold_data.py` maintenant.
+Etat au 2026-11-29 : tout est vert (monitor `healthy`). Point ouvert : le Q4 2026 de Sun Life sur EDGAR, a verifier
+vers le 2027-02-17 (idee 9 de `docs/BACKLOG.md`). Le detail de reprise suit en section 11.
 
 ## 11. Instruction exacte de reprise
 
