@@ -13,6 +13,18 @@ Aucune idée pour le moment (les idées 1 et 2 sont réalisées, voir Historique
 
 ## Priorité moyenne
 
+### 9. Vérifier le Q4 de Sun Life lu sur SEC EDGAR
+- **Constat du 2026-11-29 :** depuis 0.10.22, la Finance et l'actualité officielle SLF lisent les 6-K de Sun Life sur
+  EDGAR (`sec_edgar.py`), car sunlife.com refuse tout lecteur automatisé (HTTP 403, DataDome). Validé en production sur
+  le Q3 2026 : rapport aux actionnaires (EX-99.1), six indicateurs identiques à ceux tirés du PDF de sunlife.com.
+- **Pourquoi :** au Q4, Sun Life ne publie pas de rapport trimestriel aux actionnaires. La découverte doit alors prendre
+  le communiqué de résultats du 6-K (`...wrap1enr.htm`), un cas testé seulement sur des dépôts reconstitués. Restent
+  non vérifiés : la date de rapport du 6-K (attendue au 31 décembre), le nom de la pièce, la présence des six
+  indicateurs dans le communiqué, et l'éventuel dépôt du rapport annuel par un 40-F plutôt qu'un 6-K.
+- **Fait quand :** après la publication des résultats Q4 2026 de Sun Life (février 2027), le run Finance live publie les
+  six indicateurs SLF 2026-Q4 depuis EDGAR, comparés aux chiffres du communiqué, et le monitor est `healthy` pour
+  2026-Q4; sinon, la découverte est corrigée avant le run suivant.
+
 ## Priorité basse
 
 ### 8. Pertes catastrophiques P&C à partir des rapports de gestion
@@ -35,3 +47,4 @@ Aucune idée pour le moment (les idées 1 et 2 sont réalisées, voir Historique
 - 2026-10-08 : idée 4 réalisée. Trois contrôles de plus sur les chiffres du chat (indicateur, unité, compagnie) et historique de 6 trimestres avec unités pour le chat vie; mesuré sur 64 réponses réelles du modèle.
 - 2026-10-08 : idée 6 réalisée (ratios semestriels et annuels d'Aviva Canada, publiés à part, `pnc_aviva.py`).
 - 2026-10-21 : idée 7 réalisée (exercice de retour arrière de l'App, noté dans `docs/RUNBOOKS.md` §7).
+- 2026-11-29 : idée 9 ajoutée (Q4 de Sun Life sur EDGAR, à vérifier en février 2027).
