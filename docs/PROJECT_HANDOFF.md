@@ -122,9 +122,12 @@ Principes :
 - Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
 - Les wheels sont versionnes et jamais ecrases, dans `vigie_databricks_finance/` (vie et monitor) et
   `vigie_pnc/<version>/` (P&C) sous le dossier utilisateur du workspace.
-- La configuration lue par les Jobs vie est le dossier `vigie_databricks_finance/config` du workspace : il n'est
-  pas versionne. Le garder identique a `config/` du depot (verifie le 2026-11-29).
-- Les fichiers `databricks_*.json` du depot sont des gabarits : leurs wheels ne refletent pas l'etat deploye.
+- Reglages reels des Jobs : `deploy/jobs/<job>.json`, tenus a jour par `scripts/deploy_vigie.py` (`check`, `release`,
+  `deploy`, `rollback`; `docs/RUNBOOKS.md` §6). Une release `<zone>/<version>/` est immuable (wheel, `config/`,
+  empreintes SHA-256).
+- Heritage a resorber : les Jobs vie lisent encore le dossier partage `vigie_databricks_finance/config` (non versionne,
+  identique au depot le 2026-11-29); `vigie-finance-history-publish` (0.10.19) y lit deja la config de 0.10.22.
+- Les fichiers `databricks_*.json` de la racine sont des gabarits de creation : leurs wheels ne refletent pas l'etat deploye.
 
 ### App
 
@@ -280,7 +283,7 @@ Etat au 2026-11-29 (source Sun Life sur SEC EDGAR, wheel 0.10.22, PR #74):
   les 6 KPI SLF 2026-Q3 lus sur EDGAR sont identiques a ceux tires du PDF de sunlife.com), actualites
   (`1066424183653505`, 4/4 sources), monitor (`42907463807788`, `healthy` pour 2026-Q3).
 - Retour arriere: repointer les deux Jobs sur 0.10.19 et 0.10.15 (wheels conserves) et remettre `sources.yaml` dans
-  sa version d'avant la PR #74 (git); procedure en docs/RUNBOOKS.md §6.
+  sa version d'avant la PR #74 (git); procedure en docs/RUNBOOKS.md §6 bis.
 - Point ouvert: le Q4 (pas de rapport aux actionnaires, communique de resultats seulement) n'est teste que sur des
   depots reconstitues. Idee 9 de docs/BACKLOG.md; rappel programme dans la session Claude Code pour le 2027-02-17.
 Decisions du 2026-10-07 (a ne pas rouvrir sans raison):
