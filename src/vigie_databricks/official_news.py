@@ -97,23 +97,30 @@ def acquire_manulife_news(config_directory):
     raise ValueError('no accessible Manulife earnings release')
 
 
-def acquire_sunlife_news(fetch_json=None):
-    """Sun Life's latest results, from its own 6-K on SEC EDGAR: sunlife.com refuses automated readers (HTTP 403).
+def acquire_sunlife_news(fetch_json=None, fetch_html=None, *, limit=3):
+    """Sun Life from SEC EDGAR, since sunlife.com refuses automated readers (HTTP 403).
 
-    Only the results filing is read; Sun Life's other announcements reach EDGAR through its filing agent without a
-    usable title, so they are not published here.
+    One results row from Sun Life's own quarterly 6-K, plus up to ``limit`` financial announcements (dividends,
+    debentures, capital) that its filing agent files as 6-K exhibits, kept with the same filter as the newsrooms.
     """
     from vigie_databricks.finance_extraction import infer_reporting_period
-    from vigie_databricks.sec_edgar import discover_slf_edgar_documents, fetch_sec_json
-    documents = discover_slf_edgar_documents(fetch_json or fetch_sec_json)
+    from vigie_databricks.sec_edgar import (discover_slf_announcements, discover_slf_edgar_documents,
+                                            fetch_sec_html, fetch_sec_json)
+    fetch_json = fetch_json or fetch_sec_json
+    documents = discover_slf_edgar_documents(fetch_json)
     if not documents:
         raise ValueError('no Sun Life results filing found on SEC EDGAR')
     period = infer_reporting_period(documents[0].title)
     releases = [item for item in documents if infer_reporting_period(item.title) == period and 'earnings release' in item.title]
     document = (releases or documents)[0]
-    return [make_row('SLF', document.source_url, f'Sun Life — Résultats financiers {period}',
+    rows = [make_row('SLF', document.source_url, f'Sun Life — Résultats financiers {period}',
                      'Résultats financiers déposés par Sun Life auprès de la SEC (formulaire 6-K). '
                      'Consultez le document pour les chiffres et commentaires de la direction.')]
+    announcements = [item for item in discover_slf_announcements(fetch_json, fetch_html or fetch_sec_html)
+                     if FINANCIAL.search(str(item['headline']))]
+    for item in announcements[:limit]:
+        rows.append(make_row('SLF', item['source_url'], item['headline'], item['summary'], item['published_at']))
+    return rows
 
 
 def acquire_official_news(company, *, limit=3, reader=read_page):

@@ -150,7 +150,7 @@ Principes :
 | Assureur | Finance | Actualites officielles |
 |---|---|---|
 | MFC | rapport aux actionnaires `MFC_SR_YYYY_QN_EN.pdf`, sondage borne a 6 trimestres | communique de resultats (PDF) |
-| SLF | 6-K de Sun Life sur SEC EDGAR (`sec_edgar.py`) : rapport aux actionnaires, sinon communique de resultats | une ligne de resultats tiree du 6-K |
+| SLF | 6-K de Sun Life sur SEC EDGAR (`sec_edgar.py`) : rapport aux actionnaires, sinon communique de resultats | ligne de resultats du 6-K + jusqu'a 3 annonces financieres deposees par son agent (0.10.23) |
 | GWO | page des rapports financiers (greatwestlifeco.com, documents sur canadalife.com) | salle de presse |
 | IAG | page des relations investisseurs ia.ca | salle de presse (API mensuelle) |
 

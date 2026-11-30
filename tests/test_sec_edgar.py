@@ -40,7 +40,7 @@ def fake_edgar(requests):
         if url == SLF_SUBMISSIONS_URL:
             return SUBMISSIONS
         accession = url.removeprefix(FOLDER).split("/")[0]
-        return {"directory": {"item": INDEXES[accession]}}
+        return {"directory": {"item": INDEXES.get(accession, [])}}  # agent filings: no exhibit, skipped
     return fetch
 
 
@@ -139,3 +139,85 @@ def test_sunlife_news_fails_closed_without_a_filing():
 def test_app_shows_official_news_hosted_on_sec_gov():
     from apps.gold_viewer.gold_data import _official_news_filters
     assert "'www.sec.gov'" in _official_news_filters()[-1]
+
+
+# Sun Life's agent-filed 6-Ks of 2026-10/11: cover sunlife6k.htm, release in ex991.htm (titles and datelines as filed).
+AGENT_RELEASES = {
+    "000127956926001089": ("Sunlife redeems Series 2021-1 Subordinated Unsecured 2.46% Fixed/Floating Debentures",
+                           "TORONTO, Nov. 18, 2026 /CNW/ -- "),
+    "000127956926001042": ("Sunlife increases Common Share dividend and declares dividends on Preferred Shares payable in Q4 2026",
+                           "TORONTO, Nov. 4, 2026 /CNW/ -- "),
+    "000127956926000962": ("Sun Life cautions shareholders regarding Ocehan LLC's below-market bid for shares",
+                           "TORONTO, Oct. 8, 2026 /CNW/ - "),
+}
+AGENT_SUBMISSIONS = {"filings": {"recent": {
+    "accessionNumber": ["0001279569-26-001089", "0001097362-26-000034", "0001279569-26-001042", "0001279569-26-000962"],
+    "form": ["6-K", "6-K", "6-K", "6-K"],
+    "reportDate": ["2026-11-18", "2026-09-30", "2026-11-04", "2026-10-08"],
+    "primaryDocument": ["sunlife6k.htm", "a2026q3form6-kwrap3shareho.htm", "sunlife6k.htm", "sunlife6k.htm"],
+}}}
+
+
+def release_html(headline, dateline, body="Sun Life Financial Inc. (TSX: SLF) (NYSE: SLF) today announced the item. " * 12):
+    return (f"<html><head><title>ex991</title><style>p {{margin:0}}</style></head><body>"
+            f"<p>Exhibit 99.1</p><img src='logo.jpg'><p>{headline}</p><p>{dateline}{body}</p>"
+            "<p><b>About Sun Life</b></p></body></html>")
+
+
+def agent_edgar(requests):
+    def fetch_json(url):
+        requests.append(url)
+        if url == SLF_SUBMISSIONS_URL:
+            return AGENT_SUBMISSIONS
+        accession = url.removeprefix(FOLDER).split("/")[0]
+        if accession in AGENT_RELEASES:
+            return {"directory": {"item": [{"name": "sunlife6k.htm"}, {"name": "ex991.htm"}, {"name": "ex991.pdf"},
+                                           {"name": "logo.jpg"}]}}
+        return {"directory": {"item": INDEXES[accession]}}
+
+    def fetch_html(url):
+        requests.append(url)
+        headline, dateline = AGENT_RELEASES[url.removeprefix(FOLDER).split("/")[0]]
+        return release_html(headline, dateline)
+    return fetch_json, fetch_html
+
+
+def test_parse_release_reads_headline_date_and_opening():
+    headline, dateline = AGENT_RELEASES["000127956926000962"]
+    release = sec_edgar.parse_release(release_html(headline, dateline))
+    assert release["headline"] == headline
+    assert release["published_at"].isoformat() == "2026-10-08T00:00:00+00:00"
+    assert release["summary"].startswith("Sun Life Financial Inc. (TSX: SLF)") and release["summary"].endswith(" ...")
+    assert len(release["summary"]) <= 404
+
+
+def test_parse_release_skips_an_unrecognized_exhibit():
+    assert sec_edgar.parse_release("<p>Exhibit 99.1</p><p>Material change report</p>") is None
+    assert sec_edgar.parse_release(release_html("", "TORONTO, Nov. 4, 2026 /CNW/ -- ")) is None
+
+
+def test_agent_announcements_are_read_from_their_ex991_exhibit_only():
+    requests = []
+    fetch_json, fetch_html = agent_edgar(requests)
+    found = sec_edgar.discover_slf_announcements(fetch_json, fetch_html)
+    assert [item["headline"] for item in found] == [AGENT_RELEASES[a][0] for a in
+                                                     ("000127956926001089", "000127956926001042", "000127956926000962")]
+    assert all(item["source_url"].endswith("/ex991.htm") for item in found)
+    # Sun Life's own quarterly filing is not opened here; each agent filing costs two requests.
+    assert not any("000109736226000034" in url for url in requests)
+    assert len(requests) == 1 + 2 * 3
+    assert len(sec_edgar.discover_slf_announcements(*agent_edgar([]), max_filings=1)) == 1
+
+
+def test_sunlife_news_adds_financial_announcements_after_the_results_row():
+    fetch_json, fetch_html = agent_edgar([])
+    combined = lambda url: (fake_edgar([])(url) if "index.json" in url and url.removeprefix(FOLDER).split("/")[0] in INDEXES
+                            else fetch_json(url))
+    rows = acquire_sunlife_news(combined, fetch_html)
+    assert [row["title"] for row in rows] == [
+        "Sun Life — Résultats financiers 2026-Q3",
+        AGENT_RELEASES["000127956926001089"][0],
+        AGENT_RELEASES["000127956926001042"][0],
+    ]  # the mini-tender caution matches no financial keyword, as with the former newsroom filter
+    assert rows[1]["published_at"].date().isoformat() == "2026-11-18"
+    assert rows[1]["source_url"].endswith("000127956926001089/ex991.htm")
