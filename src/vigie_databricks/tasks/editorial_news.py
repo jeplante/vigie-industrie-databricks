@@ -18,11 +18,12 @@ def main() -> None:
     result = load_editorial_news(
         SparkSession.builder.getOrCreate(), args.sources_path, args.target,
         dry_run=args.dry_run == "true", max_articles=args.max_articles,
-        lookback_days=args.lookback_days,
+        lookback_days=args.lookback_days, minimum_sources=args.minimum_sources,
     )
     print(json.dumps(result, default=str, sort_keys=True))
     if result["sources_succeeded"] < args.minimum_sources:
-        raise ValueError("insufficient editorial news sources")
+        # Nothing was written (see load_editorial_news): the last published articles stay served.
+        raise ValueError("insufficient editorial news sources; last published articles are kept")
 
 
 if __name__ == "__main__":
