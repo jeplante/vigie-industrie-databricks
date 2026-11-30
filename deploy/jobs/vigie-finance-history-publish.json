@@ -11,7 +11,7 @@
         "environment_key": "Default",
         "spec": {
           "dependencies": [
-            "/Workspace/Users/${user_name}/vigie_databricks_finance/vigie_databricks_foundation-0.10.19-py3-none-any.whl"
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/0.10.22/vigie_databricks_foundation-0.10.22-py3-none-any.whl"
           ],
           "environment_version": "5"
         }
@@ -39,7 +39,7 @@
           "package_name": "vigie_databricks_foundation",
           "parameters": [
             "--config-directory",
-            "/Workspace/Users/${user_name}/vigie_databricks_finance/config",
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/0.10.22/config",
             "--start-period",
             "2022-Q1"
           ]
@@ -62,7 +62,7 @@
           "package_name": "vigie_databricks_foundation",
           "parameters": [
             "--config-directory",
-            "/Workspace/Users/${user_name}/vigie_databricks_finance/config",
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/0.10.22/config",
             "--dry-run",
             "{{job.parameters.dry_run}}",
             "--run-id",
