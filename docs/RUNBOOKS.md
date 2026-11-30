@@ -121,7 +121,9 @@ Reprendre = meme fichier avec `"UNPAUSED"`. Le `schedule` est remplace en bloc: 
   (`sec_edgar.py`): rapport aux actionnaires, sinon communique de resultats (cas du Q4). EDGAR exige une identite
   declaree avec un contact; la Vigie reprend celle des lecteurs P&C. Un 403 d'EDGAR (`Undeclared Automated Tool`)
   signale une identite absente ou refusee; un 403 de sunlife.com n'est plus attendu dans les audits. L'actualite SLF
-  se limite desormais a la ligne de resultats du dernier trimestre.
+  = la ligne de resultats du dernier trimestre + jusqu'a 3 annonces financieres (dividendes, debentures, capital)
+  deposees par l'agent de Sun Life (piece `ex991.htm` des 6-K; titre et date lus avant la ligne `/CNW/`, une piece
+  de forme inconnue est ignoree), depuis 0.10.23.
 
 ## 5. Restaurer le dernier etat valide d'une table (Delta)
 

@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 from typing import Any, Callable
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -61,6 +62,93 @@ def fetch_sec_json(url: str) -> dict[str, Any]:
     if content_type not in {"application/json", "text/json"}:
         raise ValueError(f"unexpected SEC content type: {content_type}")
     return json.loads(payload.decode("utf-8"))
+
+
+def fetch_sec_html(url: str) -> str:
+    payload, content_type = read_sec(url, accept="text/html")
+    if content_type not in {"text/html", "application/xhtml+xml"}:
+        raise ValueError(f"unexpected SEC content type: {content_type}")
+    return payload.decode("utf-8", errors="replace")
+
+
+class _Text(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._hidden = 0
+
+    def handle_starttag(self, tag, attrs):
+        self._hidden += tag in {"style", "script", "title"}
+
+    def handle_endtag(self, tag):
+        if tag in {"style", "script", "title"} and self._hidden:
+            self._hidden -= 1
+
+    def handle_data(self, data):
+        if not self._hidden:
+            self.parts.append(data)
+
+
+_MONTHS = {name: number for number, name in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
+# CNW dateline: ``TORONTO, Nov. 18, 2026 /CNW/ --`` (dash style varies between releases).
+_DATELINE = re.compile(r"\b[A-Z][A-Z .'-]+, (?P<month>[A-Z][a-z]{2,8})\.? (?P<day>\d{1,2}), (?P<year>\d{4}) /CNW/ *[-\u2013\u2014]*")
+
+
+def parse_release(html: str) -> dict[str, object] | None:
+    """Headline, date and opening of a Sun Life news release exhibit; None when its shape is not recognized.
+
+    The headline is the text between the optional ``Exhibit 99.1`` marker and the CNW dateline, which every
+    release filed by Sun Life's agent carries. Nothing is guessed: an unrecognized exhibit is skipped.
+    """
+    parser = _Text()
+    parser.feed(html)
+    parser.close()
+    text = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+    match = _DATELINE.search(text)
+    if not match:
+        return None
+    headline = re.sub(r"^Exhibit\s+99\.\d+\s*", "", text[:match.start()].strip(), flags=re.I).strip()
+    month = _MONTHS.get(match["month"][:3].lower())
+    if not headline or len(headline) > 300 or month is None:
+        return None
+    try:
+        published = datetime(int(match["year"]), month, int(match["day"]), tzinfo=UTC)
+    except ValueError:
+        return None
+    body = text[match.end():].strip()
+    summary = body[:400].rsplit(" ", 1)[0] + " ..." if len(body) > 400 else body
+    return {"headline": headline, "published_at": published, "summary": summary}
+
+
+def discover_slf_announcements(fetch_json: Callable[[str], dict[str, Any]] = fetch_sec_json,
+                               fetch_html: Callable[[str], str] = fetch_sec_html, *,
+                               max_filings: int = 6) -> list[dict[str, object]]:
+    """Releases Sun Life's filing agent submitted as 6-K exhibits (dividends, debentures, notices), newest first.
+
+    At most ``max_filings`` agent filings are opened (two requests each: index and release exhibit).
+    """
+    if not 1 <= max_filings <= 10:
+        raise ValueError("max_filings must be between 1 and 10")
+    recent = fetch_json(SLF_SUBMISSIONS_URL).get("filings", {}).get("recent", {})
+    own_prefix = f"{int(SLF_CIK):010d}-"
+    found: list[dict[str, object]] = []
+    inspected = 0
+    for accession, form in zip(recent.get("accessionNumber", []), recent.get("form", [])):
+        if form != "6-K" or str(accession).startswith(own_prefix):
+            continue
+        if inspected >= max_filings:
+            break
+        inspected += 1
+        folder = f"https://www.sec.gov/Archives/edgar/data/{SLF_CIK}/{str(accession).replace('-', '')}"
+        names = [str(item.get("name", "")) for item in fetch_json(f"{folder}/index.json").get("directory", {}).get("item", [])]
+        exhibits = sorted(name for name in names if re.fullmatch(r"ex99\d*\.html?", name, re.I))
+        if not exhibits:
+            continue
+        release = parse_release(fetch_html(f"{folder}/{exhibits[0]}"))
+        if release:
+            found.append({**release, "source_url": f"{folder}/{exhibits[0]}"})
+    return found
 
 
 def quarter_of(report_date: str) -> str | None:
