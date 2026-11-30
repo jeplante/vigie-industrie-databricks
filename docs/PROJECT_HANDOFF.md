@@ -116,7 +116,7 @@ Principes :
 | vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.8 | `app_start` |
 | vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.21 | `operations_monitor` |
 | vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.22 | `official_news` -> `editorial_news` |
-| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.19 | `finance_history_extract` -> `finance_history_publish` |
+| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.22 | `finance_history_extract` -> `finance_history_publish` |
 | vigie-pnc-acquisition-review | `313136866676385` | aucun (heritage de la revue P&C manuelle) | 0.10.8 | `pnc_acquire` |
 
 - Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
@@ -125,8 +125,10 @@ Principes :
 - Reglages reels des Jobs : `deploy/jobs/<job>.json`, tenus a jour par `scripts/deploy_vigie.py` (`check`, `release`,
   `deploy`, `rollback`; `docs/RUNBOOKS.md` §6). Une release `<zone>/<version>/` est immuable (wheel, `config/`,
   empreintes SHA-256).
-- Heritage a resorber : les Jobs vie lisent encore le dossier partage `vigie_databricks_finance/config` (non versionne,
-  identique au depot le 2026-11-29); `vigie-finance-history-publish` (0.10.19) y lit deja la config de 0.10.22.
+- Depuis le 2026-11-30, `vigie-finance-live`, `vigie-official-investor-news` et `vigie-finance-history-publish` lisent
+  la release immuable `vigie_databricks_finance/0.10.22/`. Le dossier partage `vigie_databricks_finance/config` n'est
+  plus lu par aucun Job; il est garde pour le retour arriere (`deploy/rollback/`), a supprimer une fois les Jobs stables.
+  Les autres Jobs (monitor, app-start, P&C) restent sur leurs wheels; leurs dossiers P&C n'ont pas d'empreinte.
 - Les fichiers `databricks_*.json` de la racine sont des gabarits de creation : leurs wheels ne refletent pas l'etat deploye.
 
 ### App
