@@ -1,0 +1,51 @@
+{
+  "job_id": 313136866676385,
+  "settings": {
+    "email_notifications": {},
+    "environments": [
+      {
+        "environment_key": "Default",
+        "spec": {
+          "dependencies": [
+            "/Workspace/Users/${user_name}/vigie_pnc/0.10.8/vigie_databricks_foundation-0.10.8-py3-none-any.whl"
+          ],
+          "environment_version": "5"
+        }
+      }
+    ],
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "vigie-pnc-acquisition-review",
+    "queue": {
+      "enabled": true
+    },
+    "tasks": [
+      {
+        "disabled": false,
+        "email_notifications": {},
+        "environment_key": "Default",
+        "python_wheel_task": {
+          "entry_point": "pnc_acquire",
+          "package_name": "vigie_databricks_foundation",
+          "parameters": [
+            "--config-directory",
+            "/Workspace/Users/${user_name}/vigie_pnc/0.10.8/config/pnc",
+            "--manifest",
+            "/Workspace/Users/${user_name}/vigie_pnc/0.10.8/pnc_source_manifest.yaml",
+            "--allow-network",
+            "--persist",
+            "--namespace",
+            "workspace.vigie",
+            "--run-id",
+            "{{job.run_id}}"
+          ]
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "pnc_acquire",
+        "timeout_seconds": 600
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}

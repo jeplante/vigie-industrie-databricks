@@ -1,0 +1,95 @@
+{
+  "job_id": 199998716914987,
+  "settings": {
+    "email_notifications": {
+      "on_failure": [
+        "${user_name}"
+      ]
+    },
+    "environments": [
+      {
+        "environment_key": "Default",
+        "spec": {
+          "dependencies": [
+            "/Workspace/Users/${user_name}/vigie_pnc/0.10.20/vigie_databricks_foundation-0.10.20-py3-none-any.whl"
+          ],
+          "environment_version": "5"
+        }
+      }
+    ],
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "name": "vigie-pnc-news",
+    "parameters": [
+      {
+        "default": "false",
+        "name": "dry_run"
+      }
+    ],
+    "queue": {
+      "enabled": true
+    },
+    "schedule": {
+      "pause_status": "UNPAUSED",
+      "quartz_cron_expression": "0 20 6 * * ?",
+      "timezone_id": "America/Toronto"
+    },
+    "tasks": [
+      {
+        "disabled": false,
+        "email_notifications": {},
+        "environment_key": "Default",
+        "python_wheel_task": {
+          "entry_point": "pnc_news",
+          "package_name": "vigie_databricks_foundation",
+          "parameters": [
+            "--config-directory",
+            "/Workspace/Users/${user_name}/vigie_pnc/0.10.20/config/pnc",
+            "--namespace",
+            "workspace.vigie",
+            "--dry-run",
+            "{{job.parameters.dry_run}}",
+            "--run-id",
+            "{{job.run_id}}"
+          ]
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "pnc_news",
+        "timeout_seconds": 900
+      },
+      {
+        "depends_on": [
+          {
+            "task_key": "pnc_news"
+          }
+        ],
+        "disabled": false,
+        "email_notifications": {},
+        "environment_key": "Default",
+        "python_wheel_task": {
+          "entry_point": "pnc_acquire",
+          "package_name": "vigie_databricks_foundation",
+          "parameters": [
+            "--config-directory",
+            "/Workspace/Users/${user_name}/vigie_pnc/0.10.20/config/pnc",
+            "--discover",
+            "--auto-publish",
+            "--allow-network",
+            "--persist",
+            "--namespace",
+            "workspace.vigie",
+            "--dry-run",
+            "{{job.parameters.dry_run}}",
+            "--run-id",
+            "{{job.run_id}}"
+          ]
+        },
+        "run_if": "ALL_DONE",
+        "task_key": "pnc_acquire",
+        "timeout_seconds": 900
+      }
+    ],
+    "timeout_seconds": 0,
+    "webhook_notifications": {}
+  }
+}

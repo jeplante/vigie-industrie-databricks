@@ -145,7 +145,31 @@ version est celle d'**avant** l'incident (1). Le controle `SELECT count(*) ... V
 ne jamais sauter ce controle. `RESTORE TABLE ... TO VERSION AS OF 1` a rendu les 3 lignes saines et a cree lui-meme une nouvelle
 version (3, `RESTORE`): l'historique est conserve, l'operation est donc elle-meme annulable.
 
-## 6. Retour arriere d'un wheel ou de la configuration d'un Job
+## 6. Deployer une version (depuis 0.10.22, `scripts/deploy_vigie.py`)
+
+Le depot fait autorite sur les Jobs : `deploy/jobs/<job>.json` contient les reglages reels de chaque Job (utilisateur remplace
+par `${user_name}`, aucune adresse versionnee). Une **release** est un dossier immuable `<zone>/<version>/` (zones
+`vigie_databricks_finance` et `vigie_pnc`) qui contient le wheel, tout `config/` et `release_manifest.json` (SHA-256 de
+chaque fichier). Chaque Job lit la config de sa propre release : plus de dossier `config` partage.
+
+```bash
+python scripts/deploy_vigie.py check                      # lecture seule; code 1 si un Job ou une release a derive
+python scripts/deploy_vigie.py release --area vigie_databricks_finance           # plan
+python scripts/deploy_vigie.py release --area vigie_databricks_finance --apply   # televerse; refuse d'ecraser
+python scripts/deploy_vigie.py deploy --job vigie-finance-live --version 0.10.22           # plan
+python scripts/deploy_vigie.py deploy --job vigie-finance-live --version 0.10.22 --apply   # + fichier de retour arriere
+python scripts/deploy_vigie.py rollback --file deploy/rollback/<fichier>.json --apply
+```
+- Poste local : ajouter `--profile jeplante`. Session cloud : `DATABRICKS_HOST` suffit, le proxy authentifie.
+- `deploy` refuse un Job qui a derive du depot (`check` le nomme), un Job en cours d'execution, une release absente ou
+  alteree. Il ne change que les chemins du wheel et de la config (`environments`, `parameters`, `tasks`); schedule,
+  valeurs de parametres et courriel restent identiques.
+- Ensuite : `dry_run=true` sur le Job (§4), puis commiter `deploy/jobs/` et `deploy/rollback/` mis a jour.
+- Changer un reglage de Job a la main (schedule, pause, parametre) rend `check` rouge : relancer `snapshot` et commiter,
+  ou annuler le changement.
+- Les gabarits `databricks_*.json` a la racine ne servent qu'a creer un Job; leurs versions de wheel sont anciennes.
+
+## 6 bis. Retour arriere d'un wheel ou de la configuration d'un Job (procedure manuelle)
 
 Les wheels sont **versionnes et jamais ecrases** dans `/Users/jerome.plante@hotmail.com/vigie_databricks_finance/`
 (Finance, actualites vie, monitor) et `/Users/jerome.plante@hotmail.com/vigie_pnc/<version>/` (Jobs P&C, avec leur config).
