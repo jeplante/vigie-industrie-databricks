@@ -31,13 +31,45 @@ def live_job(wheel_path="vigie_databricks_finance/vigie_databricks_foundation-0.
     }}
 
 
+def live_app(source="vigie_gold_viewer", compute="ACTIVE"):
+    return {"name": "vigie-gold-viewer", "description": "", "url": "https://app", "update_time": "now",
+            "resources": [{"name": "sql_warehouse", "sql_warehouse": {"id": "w", "permission": "CAN_USE"}}],
+            "default_source_code_path": ROOT + source,
+            "app_status": {"state": "RUNNING" if compute == "ACTIVE" else "UNAVAILABLE"},
+            "compute_status": {"state": compute}}
+
+
 class FakeWorkspace:
-    def __init__(self, jobs, files=None, active=0):
+    def __init__(self, jobs, files=None, active=0, app=None, deployment_state="SUCCEEDED"):
         self.user_name = USER
         self._jobs = jobs
         self.files = dict(files or {})
         self.active = active
         self.updates = []
+        self._app = app or live_app()
+        self.files.setdefault(self._app["default_source_code_path"] + "/app.py", b"legacy")
+        self.deployments = []
+        self.deployment_state = deployment_state
+        self.polls = 0
+
+    def app(self, name):
+        assert name == "vigie-gold-viewer"
+        return copy.deepcopy(self._app)
+
+    def app_deploy(self, name, source_code_path):
+        self.deployments.append(source_code_path)
+        return {"deployment_id": f"d{len(self.deployments)}"}
+
+    def app_deployment(self, name, deployment_id):
+        self.polls += 1
+        if self.polls == 1:
+            return {"status": {"state": "IN_PROGRESS"}}
+        if self.deployment_state == "SUCCEEDED":
+            self._app["default_source_code_path"] = self.deployments[-1]
+        return {"status": {"state": self.deployment_state}}
+
+    def wait(self, seconds):
+        pass
 
     def jobs(self):
         return {job["settings"]["name"]: copy.deepcopy(job) for job in self._jobs}
@@ -78,6 +110,13 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(deploy, "JOBS_DIR", tmp_path / "deploy" / "jobs")
     monkeypatch.setattr(deploy, "ROLLBACK_DIR", tmp_path / "deploy" / "rollback")
     monkeypatch.setattr(deploy, "ROOT", tmp_path)
+    monkeypatch.setattr(deploy, "APP_FILE", tmp_path / "deploy" / "app" / "vigie-gold-viewer.json")
+    source = tmp_path / "apps" / "gold_viewer"
+    (source / "__pycache__").mkdir(parents=True)
+    (source / "app.py").write_bytes(b"print('app')\n")
+    (source / "app.yaml").write_bytes(b"command: [streamlit]\n")
+    (source / "__pycache__" / "app.cpython-312.pyc").write_bytes(b"cache")
+    monkeypatch.setattr(deploy, "APP_SOURCE", source)
     return tmp_path
 
 
@@ -230,3 +269,75 @@ def test_release_status_flags_missing_and_changed_files():
     assert deploy.release_status(workspace, "/Workspace/Users/${user_name}/vigie_pnc/0.9") == "absent"
     workspace.files[ROOT + "vigie_pnc/0.10.20/vigie_databricks_foundation-0.10.20-py3-none-any.whl"] = b"w"
     assert deploy.release_status(workspace, "/Workspace/Users/${user_name}/vigie_pnc/0.10.20") == "legacy"
+
+
+def test_app_files_skip_caches_and_fingerprint_is_stable(repo):
+    files = deploy.app_files()
+    assert sorted(files) == ["app.py", "app.yaml"]
+    assert deploy.app_fingerprint(files) == deploy.app_fingerprint(dict(reversed(list(files.items()))))
+    assert deploy.app_fingerprint({**files, "app.py": b"changed"}) != deploy.app_fingerprint(files)
+    # apps.start re-snapshots the legacy App folder: releases must never live inside it.
+    assert not deploy.APP_RELEASES.startswith("vigie_gold_viewer/")
+
+
+def test_app_state_keeps_owned_settings_without_the_user():
+    state = deploy.app_state(live_app(), USER)
+    assert sorted(state) == ["description", "name", "resources", "source_code_path"]
+    assert state["source_code_path"] == "/Workspace/Users/${user_name}/vigie_gold_viewer"
+
+
+def test_check_warns_on_a_mutable_app_folder_and_flags_app_drift(repo, capsys):
+    workspace = FakeWorkspace([])
+    deploy.command_snapshot(workspace)
+    assert deploy.command_check(workspace) == 0
+    assert "mutable App folder" in capsys.readouterr().out
+    workspace._app["resources"] = []
+    assert deploy.command_check(workspace) == 1
+    assert "vigie-gold-viewer: live settings differ from the repository at ['resources']" in capsys.readouterr().out
+
+
+def test_app_release_then_deploy_then_rollback(repo, capsys):
+    workspace = FakeWorkspace([])
+    deploy.command_snapshot(workspace)
+    fingerprint = deploy.app_fingerprint(deploy.app_files())
+
+    assert deploy.command_app_deploy(workspace, fingerprint, apply=False) == 1
+    assert "run app-release first" in capsys.readouterr().out
+
+    assert deploy.command_app_release(workspace, apply=True) == 0
+    folder = f"{ROOT}vigie_gold_viewer_releases/{fingerprint}"
+    assert sorted(path.removeprefix(folder + "/") for path in workspace.files if path.startswith(folder)) == [
+        "app.py", "app.yaml", deploy.MANIFEST]
+    assert deploy.command_app_release(workspace, apply=True) == 0  # same content: no second upload
+
+    assert deploy.command_app_deploy(workspace, fingerprint, apply=True) == 0
+    assert workspace.deployments == [folder]
+    saved = json.loads((repo / "deploy" / "app" / "vigie-gold-viewer.json").read_text())
+    assert saved["source_code_path"].endswith(f"/vigie_gold_viewer_releases/{fingerprint}") and USER not in json.dumps(saved)
+    assert deploy.command_check(workspace) == 0
+
+    rollback, = (repo / "deploy" / "rollback").glob("vigie-gold-viewer-*.json")
+    assert json.loads(rollback.read_text())["source_code_path"] == "/Workspace/Users/${user_name}/vigie_gold_viewer"
+    workspace.polls = 0
+    assert deploy.command_rollback(workspace, rollback, apply=True) == 0
+    assert workspace.deployments[-1] == ROOT + "vigie_gold_viewer"
+
+
+def test_app_deploy_refuses_a_stopped_app_and_a_drifted_app(repo):
+    workspace = FakeWorkspace([], app=live_app(compute="STOPPED"))
+    deploy.command_snapshot(workspace)
+    deploy.command_app_release(workspace, apply=True)
+    fingerprint = deploy.app_fingerprint(deploy.app_files())
+    with pytest.raises(SystemExit, match="compute is STOPPED"):
+        deploy.command_app_deploy(workspace, fingerprint, apply=True)
+    workspace._app["description"] = "edited by hand"
+    with pytest.raises(SystemExit, match="drifted"):
+        deploy.command_app_deploy(workspace, fingerprint, apply=True)
+    assert workspace.deployments == []
+
+
+def test_app_deploy_reports_a_failed_deployment(repo):
+    workspace = FakeWorkspace([], deployment_state="FAILED")
+    deploy.command_snapshot(workspace)
+    deploy.command_app_release(workspace, apply=True)
+    assert deploy.command_app_deploy(workspace, deploy.app_fingerprint(deploy.app_files()), apply=True) == 1

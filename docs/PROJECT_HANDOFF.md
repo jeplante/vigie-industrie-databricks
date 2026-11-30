@@ -137,8 +137,12 @@ Principes :
 - ressources : `sql_warehouse` et `vigie_chat_endpoint` (droit CAN_QUERY sur le modele de chat);
 - service principal : `app-338nse vigie-gold-viewer` (`c3560961-d1b6-4253-8b9a-d299f857f393`), SELECT seulement
   sur les tables qu'elle lit (`docs/RUNBOOKS.md` §8);
-- source deployee : `vigie_gold_viewer` sous le dossier utilisateur du workspace, identique a `apps/gold_viewer`
-  au 2026-11-29 (deploiement `01f1ec1226261a2a96adfebf3a0477da`);
+- source deployee : `vigie_gold_viewer` sous le dossier utilisateur du workspace (dossier mutable, identique a
+  `apps/gold_viewer` au 2026-11-29). `vigie-app-start` relance chaque matin le dernier deploiement en recopiant ce
+  dossier. A remplacer par une release immuable `vigie_gold_viewer_releases/<empreinte>/` (`app-release` puis
+  `app-deploy`, `docs/RUNBOOKS.md` §7); reglages versionnes dans `deploy/app/vigie-gold-viewer.json`;
+- la Free Edition arrete le compute de l'App en cours de journee (« workspace or account status »); `vigie-app-start`
+  la redemarre a 06:30;
 - l'App coute 0,5 DBU/h tant qu'elle tourne; `vigie-app-start` la demarre avant le monitor.
 
 ## 6. Sources

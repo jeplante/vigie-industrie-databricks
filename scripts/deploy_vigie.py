@@ -9,6 +9,13 @@ with the workspace user replaced by ``${user_name}`` so that no address is versi
     python scripts/deploy_vigie.py release --area vigie_databricks_finance [--apply]
     python scripts/deploy_vigie.py deploy --job vigie-finance-live --version 0.10.22 [--apply]
     python scripts/deploy_vigie.py rollback --file deploy/rollback/<file>.json [--apply]
+    python scripts/deploy_vigie.py app-release [--apply]
+    python scripts/deploy_vigie.py app-deploy --release <fingerprint> [--apply]
+
+The App follows the same rules: a release is ``vigie_gold_viewer_releases/<fingerprint>/`` (``apps/gold_viewer``
+without caches, named after the SHA-256 of its manifest) and ``deploy/app/vigie-gold-viewer.json`` holds its live
+settings. ``apps.start`` (Job vigie-app-start) restarts the last active deployment from its source folder, so the
+App must always be deployed from an immutable release.
 
 Without ``--apply``, ``release``, ``deploy`` and ``rollback`` only print their plan. ``deploy`` refuses a Job whose
 live settings drifted from the repository or that has an active run, and changes only the wheel and config paths;
@@ -41,6 +48,11 @@ WHEEL = "vigie_databricks_foundation-{version}-py3-none-any.whl"
 # Keys the deploy step may change; any other difference between the planned and live settings is refused.
 DEPLOYABLE_KEYS = ("environments", "parameters", "tasks")
 AREAS = ("vigie_databricks_finance", "vigie_pnc")
+APP_NAME = "vigie-gold-viewer"
+APP_SOURCE = ROOT / "apps" / "gold_viewer"
+APP_FILE = ROOT / "deploy" / "app" / f"{APP_NAME}.json"
+# Outside the legacy App folder: apps.start re-snapshots that folder, which must not carry the releases.
+APP_RELEASES = "vigie_gold_viewer_releases"
 
 
 # ---------------------------------------------------------------- pure logic (unit tested, no network)
@@ -174,6 +186,24 @@ def wheel_matches_sources(wheel: bytes, root: Path = ROOT) -> list[str]:
     return mismatches
 
 
+def app_files(source: Path | None = None) -> dict[str, bytes]:
+    """The App source exactly as deployed: every file of ``apps/gold_viewer`` except Python caches."""
+    source = source or APP_SOURCE
+    return {path.relative_to(source).as_posix(): path.read_bytes() for path in sorted(source.rglob("*"))
+            if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc"}
+
+
+def app_fingerprint(files: dict[str, bytes]) -> str:
+    return hashlib.sha256(dump(release_manifest(files)).encode()).hexdigest()[:12]
+
+
+def app_state(app: dict[str, Any], user_name: str) -> dict[str, Any]:
+    """The App settings the repository owns; status and timestamps are reported by ``check`` instead."""
+    return normalize({"name": app["name"], "description": app.get("description", ""),
+                      "resources": app.get("resources", []),
+                      "source_code_path": app.get("default_source_code_path")}, user_name)
+
+
 def job_file(name: str) -> Path:
     return JOBS_DIR / f"{name}.json"
 
@@ -234,6 +264,19 @@ class Workspace:
         with self.client.workspace.download(path) as stream:
             return stream.read()
 
+    def app(self, name: str) -> dict[str, Any]:
+        return self.client.api_client.do("GET", f"/api/2.0/apps/{name}")
+
+    def app_deploy(self, name: str, source_code_path: str) -> dict[str, Any]:
+        return self.client.api_client.do("POST", f"/api/2.0/apps/{name}/deployments",
+                                         body={"source_code_path": source_code_path, "mode": "SNAPSHOT"})
+
+    def app_deployment(self, name: str, deployment_id: str) -> dict[str, Any]:
+        return self.client.api_client.do("GET", f"/api/2.0/apps/{name}/deployments/{deployment_id}")
+
+    def wait(self, seconds: float) -> None:
+        __import__("time").sleep(seconds)
+
     def write(self, path: str, content: bytes) -> None:
         from databricks.sdk.service.workspace import ImportFormat
         self.client.workspace.mkdirs(path.rsplit("/", 1)[0])
@@ -290,10 +333,35 @@ def command_check(workspace: Workspace) -> int:
     for name, job in sorted(live.items()):
         wheels = [p.rsplit("/", 1)[-1] for p in workspace_paths(job["settings"]) if p.endswith(".whl")]
         print(f"{name}: {', '.join(wheels)}")
+    problems.extend(check_app(workspace))
     for problem in problems:
         print("DRIFT " + problem)
     print("check: " + ("no drift" if not problems else f"{len(problems)} problem(s)"))
     return 1 if problems else 0
+
+
+def check_app(workspace: Workspace) -> list[str]:
+    app = workspace.app(APP_NAME)
+    live = app_state(app, workspace.user_name)
+    problems = []
+    status = (app.get("app_status") or {}).get("state"), (app.get("compute_status") or {}).get("state")
+    print(f"app {APP_NAME}: app={status[0]}, compute={status[1]}")
+    if not APP_FILE.exists():
+        return [f"{APP_NAME}: missing from deploy/app (run snapshot)"]
+    drift = differences(json.loads(APP_FILE.read_text(encoding="utf-8")), live)
+    if drift:
+        problems.append(f"{APP_NAME}: live settings differ from the repository at {drift}")
+    source = live["source_code_path"] or ""
+    release = release_status(workspace, source) if source else "absent"
+    print(f"app source {source}: {release}")
+    if release.startswith("altered") or release == "absent":
+        problems.append(f"{APP_NAME}: source {release}")
+    elif release == "legacy":
+        print("  warning: mutable App folder; vigie-app-start redeploys whatever it holds each morning")
+    current = app_fingerprint(app_files())
+    if not source.endswith(f"/{current}"):
+        print(f"  info: apps/gold_viewer of this checkout is release {current}, not the deployed source")
+    return problems
 
 
 def command_snapshot(workspace: Workspace) -> int:
@@ -301,6 +369,9 @@ def command_snapshot(workspace: Workspace) -> int:
     for name, job in live_normalized(workspace).items():
         job_file(name).write_text(dump(job), encoding="utf-8")
         print(f"wrote {job_file(name).relative_to(ROOT)}")
+    APP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    APP_FILE.write_text(dump(app_state(workspace.app(APP_NAME), workspace.user_name)), encoding="utf-8")
+    print(f"wrote {APP_FILE.relative_to(ROOT)}")
     return 0
 
 
@@ -318,28 +389,102 @@ def command_release(workspace: Workspace, area: str, apply: bool) -> int:
     mismatches = wheel_matches_sources(wheel)
     if mismatches:
         raise SystemExit(f"wheel differs from src/: {mismatches}")
-    files = release_files(version, wheel)
-    files[MANIFEST] = dump(release_manifest(files)).encode()
-    folder = f"/Workspace/Users/{workspace.user_name}/{area}/{version}"
+    return publish(workspace, f"{area}/{version}", release_files(version, wheel), apply)
+
+
+def publish(workspace: Workspace, label: str, files: dict[str, bytes], apply: bool) -> int:
+    """Upload an immutable release folder; the manifest goes last, so a release without it is incomplete."""
+    files = {**files, MANIFEST: dump(release_manifest(files)).encode()}
+    folder = f"/Workspace/Users/{workspace.user_name}/{label}"
     if workspace.exists(f"{folder}/{MANIFEST}"):
         if json.loads(workspace.read(f"{folder}/{MANIFEST}")) == json.loads(files[MANIFEST]):
-            print(f"release {area}/{version} already published and identical")
+            print(f"release {label} already published and identical")
             return 0
-        raise SystemExit(f"release {area}/{version} already exists with different content: bump the version")
+        raise SystemExit(f"release {label} already exists with different content: bump the version")
     clashes = [name for name in files if workspace.exists(f"{folder}/{name}")]
     if clashes:
-        raise SystemExit(f"release folder {area}/{version} already holds {clashes}: refusing to overwrite")
+        raise SystemExit(f"release folder {label} already holds {clashes}: refusing to overwrite")
     for name in files:
-        print(("upload " if apply else "would upload ") + f"{area}/{version}/{name}")
+        print(("upload " if apply else "would upload ") + f"{label}/{name}")
     if apply:
         for name, content in files.items():
             if name != MANIFEST:
                 workspace.write(f"{folder}/{name}", content)
-        workspace.write(f"{folder}/{MANIFEST}", files[MANIFEST])  # last: a release without manifest is incomplete
+        workspace.write(f"{folder}/{MANIFEST}", files[MANIFEST])
         status = release_status(workspace, normalize(folder, workspace.user_name))
-        print(f"release {area}/{version}: {status}")
+        print(f"release {label}: {status}")
         return 0 if status == "intact" else 1
     return 0
+
+
+def command_app_release(workspace: Workspace, apply: bool) -> int:
+    files = app_files()
+    fingerprint = app_fingerprint(files)
+    print(f"App release {fingerprint} ({len(files)} files)")
+    return publish(workspace, f"{APP_RELEASES}/{fingerprint}", files, apply)
+
+
+def _wait_deployment(workspace: Workspace, deployment_id: str, timeout: float = 900, poll: float = 15) -> str:
+    waited = 0.0
+    while True:
+        state = workspace.app_deployment(APP_NAME, deployment_id)["status"]["state"]
+        if state not in {"PENDING", "IN_PROGRESS"} or waited >= timeout:
+            return state
+        workspace.wait(poll)
+        waited += poll
+
+
+def _deploy_app_source(workspace: Workspace, source: str, rollback: dict[str, Any] | None) -> int:
+    """Deploy ``source`` (normalized path), wait for it, verify the App and record the new repository state."""
+    if rollback is not None:
+        ROLLBACK_DIR.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        path = ROLLBACK_DIR / f"{APP_NAME}-{stamp}.json"
+        path.write_text(dump(rollback), encoding="utf-8")
+        print(f"rollback file: {path.relative_to(ROOT)}")
+    deployment = workspace.app_deploy(APP_NAME, denormalize(source, workspace.user_name))
+    state = _wait_deployment(workspace, deployment["deployment_id"])
+    app = workspace.app(APP_NAME)
+    status = (app.get("app_status") or {}).get("state"), (app.get("compute_status") or {}).get("state")
+    APP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    APP_FILE.write_text(dump(app_state(app, workspace.user_name)), encoding="utf-8")
+    print(f"deployment {deployment['deployment_id']}: {state}; app={status[0]}, compute={status[1]}")
+    print(f"updated {APP_FILE.relative_to(ROOT)}; commit it")
+    return 0 if state == "SUCCEEDED" and status == ("RUNNING", "ACTIVE") else 1
+
+
+def command_app_deploy(workspace: Workspace, fingerprint: str, apply: bool) -> int:
+    if not APP_FILE.exists():
+        raise SystemExit(f"{APP_NAME} is not in deploy/app (run snapshot)")
+    app = workspace.app(APP_NAME)
+    live = app_state(app, workspace.user_name)
+    drift = differences(json.loads(APP_FILE.read_text(encoding="utf-8")), live)
+    if drift:
+        raise SystemExit(f"{APP_NAME} drifted from the repository at {drift}: reconcile before deploying")
+    target = f"{USER_ROOT}{APP_RELEASES}/{fingerprint}"
+    print(f"{live['source_code_path']}\n  -> {target}")
+    if live["source_code_path"] == target:
+        print(f"{APP_NAME} already runs release {fingerprint}")
+        return 0
+    release = release_status(workspace, target)
+    if release != "intact":
+        message = f"App release {fingerprint} is {release}: run app-release first"
+        if apply:
+            raise SystemExit(message)
+        print("BLOCKED " + message)
+        return 1
+    compute = (app.get("compute_status") or {}).get("state")
+    if compute != "ACTIVE":
+        message = f"App compute is {compute}: start it (Job vigie-app-start) before deploying"
+        if apply:
+            raise SystemExit(message)
+        print("BLOCKED " + message)
+        return 1
+    if not apply:
+        print("plan only: rerun with --apply")
+        return 0
+    return _deploy_app_source(workspace, target, {"kind": "app", "name": APP_NAME,
+                                                  "source_code_path": live["source_code_path"]})
 
 
 def command_deploy(workspace: Workspace, name: str, version: str, apply: bool) -> int:
@@ -392,6 +537,13 @@ def command_deploy(workspace: Workspace, name: str, version: str, apply: bool) -
 
 def command_rollback(workspace: Workspace, file: Path, apply: bool) -> int:
     rollback = json.loads(file.read_text(encoding="utf-8"))
+    if rollback.get("kind") == "app":
+        live = app_state(workspace.app(APP_NAME), workspace.user_name)
+        print(f"{live['source_code_path']}\n  -> {rollback['source_code_path']} (reverts)")
+        if not apply:
+            print("plan only: rerun with --apply")
+            return 0
+        return _deploy_app_source(workspace, rollback["source_code_path"], None)
     live = live_normalized(workspace).get(rollback["name"])
     if live is None or live["job_id"] != rollback["job_id"]:
         raise SystemExit("rollback file does not match a live Job")
@@ -425,6 +577,11 @@ def main(argv: list[str] | None = None) -> int:
     rollback = commands.add_parser("rollback")
     rollback.add_argument("--file", required=True, type=Path)
     rollback.add_argument("--apply", action="store_true")
+    app_release = commands.add_parser("app-release")
+    app_release.add_argument("--apply", action="store_true")
+    app_deploy = commands.add_parser("app-deploy")
+    app_deploy.add_argument("--release", required=True)
+    app_deploy.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
     workspace = Workspace(args.profile)
     if args.command == "check":
@@ -435,6 +592,10 @@ def main(argv: list[str] | None = None) -> int:
         return command_release(workspace, args.area, args.apply)
     if args.command == "deploy":
         return command_deploy(workspace, args.job, args.version, args.apply)
+    if args.command == "app-release":
+        return command_app_release(workspace, args.apply)
+    if args.command == "app-deploy":
+        return command_app_deploy(workspace, args.release, args.apply)
     return command_rollback(workspace, args.file, args.apply)
 
 

@@ -1,0 +1,21 @@
+{
+  "description": "",
+  "name": "vigie-gold-viewer",
+  "resources": [
+    {
+      "name": "sql_warehouse",
+      "sql_warehouse": {
+        "id": "9afffea8b155f79d",
+        "permission": "CAN_USE"
+      }
+    },
+    {
+      "name": "vigie_chat_endpoint",
+      "serving_endpoint": {
+        "name": "databricks-gpt-oss-20b",
+        "permission": "CAN_QUERY"
+      }
+    }
+  ],
+  "source_code_path": "/Workspace/Users/${user_name}/vigie_gold_viewer"
+}
