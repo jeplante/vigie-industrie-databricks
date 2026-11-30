@@ -111,13 +111,12 @@ Principes :
 
 | Job | ID | Schedule | Wheel | Taches |
 |---|---|---|---|---|
-| vigie-finance-live | `319208446632488` | 06:15 quotidien | 0.10.22 | `finance_live` |
-| vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.20 | `pnc_news` -> `pnc_acquire` |
-| vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.8 | `app_start` |
-| vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.21 | `operations_monitor` |
-| vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.22 | `official_news` -> `editorial_news` |
-| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.22 | `finance_history_extract` -> `finance_history_publish` |
-| vigie-pnc-acquisition-review | `313136866676385` | aucun (heritage de la revue P&C manuelle) | 0.10.8 | `pnc_acquire` |
+| vigie-finance-live | `319208446632488` | 06:15 quotidien | 0.10.23 | `finance_live` |
+| vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.23 | `pnc_news` -> `pnc_acquire` |
+| vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.23 | `app_start` |
+| vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.23 | `operations_monitor` |
+| vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.23 | `official_news` -> `editorial_news` |
+| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.23 | `finance_history_extract` -> `finance_history_publish` |
 
 - Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
 - Les wheels sont versionnes et jamais ecrases, dans `vigie_databricks_finance/` (vie et monitor) et
@@ -125,10 +124,10 @@ Principes :
 - Reglages reels des Jobs : `deploy/jobs/<job>.json`, tenus a jour par `scripts/deploy_vigie.py` (`check`, `release`,
   `deploy`, `rollback`; `docs/RUNBOOKS.md` §6). Une release `<zone>/<version>/` est immuable (wheel, `config/`,
   empreintes SHA-256).
-- Depuis le 2026-11-30, `vigie-finance-live`, `vigie-official-investor-news` et `vigie-finance-history-publish` lisent
-  la release immuable `vigie_databricks_finance/0.10.22/`. Le dossier partage `vigie_databricks_finance/config` n'est
-  plus lu par aucun Job; il est garde pour le retour arriere (`deploy/rollback/`), a supprimer une fois les Jobs stables.
-  Les autres Jobs (monitor, app-start, P&C) restent sur leurs wheels; leurs dossiers P&C n'ont pas d'empreinte.
+- Depuis le 2026-11-30, les six Jobs tournent sur des releases immuables 0.10.23 (`vigie_databricks_finance/0.10.23/`
+  pour la vie, le monitor et app-start; `vigie_pnc/0.10.23/` pour `vigie-pnc-news`). Le dossier partage
+  `vigie_databricks_finance/config` n'est plus lu par aucun Job; suppression prevue apres verification (rappel du
+  2026-12-07). `vigie-pnc-acquisition-review` a ete supprime le 2026-11-30 (reglages dans `deploy/retired/`).
 - Les fichiers `databricks_*.json` de la racine sont des gabarits de creation : leurs wheels ne refletent pas l'etat deploye.
 
 ### App

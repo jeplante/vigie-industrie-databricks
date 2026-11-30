@@ -1,0 +1,17 @@
+{
+  "job_id": 494550201015118,
+  "name": "vigie-app-start",
+  "new_settings": {
+    "environments": [
+      {
+        "environment_key": "Default",
+        "spec": {
+          "dependencies": [
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/vigie_databricks_foundation-0.10.8-py3-none-any.whl"
+          ],
+          "environment_version": "5"
+        }
+      }
+    ]
+  }
+}
