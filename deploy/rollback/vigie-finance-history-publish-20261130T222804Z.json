@@ -1,0 +1,62 @@
+{
+  "job_id": 623558766235360,
+  "name": "vigie-finance-history-publish",
+  "new_settings": {
+    "environments": [
+      {
+        "environment_key": "Default",
+        "spec": {
+          "dependencies": [
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/0.10.22/vigie_databricks_foundation-0.10.22-py3-none-any.whl"
+          ],
+          "environment_version": "5"
+        }
+      }
+    ],
+    "tasks": [
+      {
+        "disabled": false,
+        "email_notifications": {},
+        "environment_key": "Default",
+        "python_wheel_task": {
+          "entry_point": "finance_history_extract",
+          "package_name": "vigie_databricks_foundation",
+          "parameters": [
+            "--config-directory",
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/0.10.22/config",
+            "--start-period",
+            "2022-Q1"
+          ]
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "finance_history_extract",
+        "timeout_seconds": 0
+      },
+      {
+        "depends_on": [
+          {
+            "task_key": "finance_history_extract"
+          }
+        ],
+        "disabled": false,
+        "email_notifications": {},
+        "environment_key": "Default",
+        "python_wheel_task": {
+          "entry_point": "finance_history_publish",
+          "package_name": "vigie_databricks_foundation",
+          "parameters": [
+            "--config-directory",
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/0.10.22/config",
+            "--dry-run",
+            "{{job.parameters.dry_run}}",
+            "--run-id",
+            "{{job.run_id}}"
+          ]
+        },
+        "run_if": "ALL_SUCCESS",
+        "task_key": "finance_history_publish",
+        "timeout_seconds": 0
+      }
+    ]
+  }
+}

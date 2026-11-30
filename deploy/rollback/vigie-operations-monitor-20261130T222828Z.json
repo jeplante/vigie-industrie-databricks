@@ -1,0 +1,17 @@
+{
+  "job_id": 737745708117826,
+  "name": "vigie-operations-monitor",
+  "new_settings": {
+    "environments": [
+      {
+        "environment_key": "Default",
+        "spec": {
+          "dependencies": [
+            "/Workspace/Users/${user_name}/vigie_databricks_finance/vigie_databricks_foundation-0.10.21-py3-none-any.whl"
+          ],
+          "environment_version": "5"
+        }
+      }
+    ]
+  }
+}

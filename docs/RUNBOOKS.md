@@ -32,10 +32,10 @@ explicite, de preference un moment calme.
 | vigie-app-start | 494550201015118 | 06:30 quotidien | demarre l'App si elle est arretee |
 | vigie-operations-monitor | 737745708117826 | 06:45 quotidien | alertes (App, Finance, trimestre vie et P&C, consommation) |
 | vigie-official-investor-news | 1118291153119927 | toutes les 6 h | actualites officielles vie et media sectoriel |
-| vigie-pnc-acquisition-review | 313136866676385 | manuel | acquisition P&C sur manifeste explicite (cas d'exception) |
 | vigie-finance-history-publish | 623558766235360 | manuel | reprise historique Finance (ponctuelle) |
 
-Les Jobs planifies envoient un courriel a l'echec. Le monitor **echoue volontairement** s'il detecte une alerte: son
+`vigie-pnc-acquisition-review` a ete supprime le 2026-11-30 (inutilise depuis la publication P&C automatique; reglages
+conserves dans `deploy/retired/`). Les Jobs planifies envoient un courriel a l'echec. Le monitor **echoue volontairement** s'il detecte une alerte: son
 courriel est le canal d'alerte.
 
 **Trimestre vie attendu (depuis 0.10.21).** `current_quarter_incomplete` exige, pour chaque KPI, le dernier trimestre clos
