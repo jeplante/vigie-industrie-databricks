@@ -56,10 +56,18 @@ def load_editorial_news(
     dry_run: bool = True,
     max_articles: int = 15,
     lookback_days: int = 365,
+    minimum_sources: int = 2,
 ) -> dict[str, Any]:
+    """Publish one bounded batch, or nothing at all when fewer than ``minimum_sources`` answered.
+
+    The threshold is checked before any write: a short batch never reaches the table and the retention DELETE does
+    not run, so the last published articles stay served while the task fails and alerts.
+    """
     if not 1 <= lookback_days <= 730:
         raise ValueError("lookback_days must be between 1 and 730")
     sources = load_sources(sources_path)
+    if not 1 <= minimum_sources <= sum(source.enabled for source in sources):
+        raise ValueError("minimum_sources must be between 1 and the number of enabled sources")
     rows, succeeded, failed = acquire_sources(sources, max_articles=max_articles)
     source_by_id = {source.source_id: source for source in sources}
     cutoff = datetime.now(UTC) - timedelta(days=lookback_days)
@@ -69,9 +77,12 @@ def load_editorial_news(
         if (item := editorial_row(row, source_by_id[row["source"]]))["published_at"] is not None
         and item["published_at"] >= cutoff
     ]
-    result = {"sources_succeeded": succeeded, "sources_failed": failed, "articles": len(output), "inserted_rows": 0, "updated_rows": 0, "dry_run": dry_run}
-    if dry_run:
+    result = {"sources_succeeded": succeeded, "sources_failed": failed, "articles": len(output), "inserted_rows": 0,
+              "updated_rows": 0, "dry_run": dry_run, "minimum_sources": minimum_sources,
+              "published": False}
+    if dry_run or succeeded < minimum_sources:
         return result
+    result["published"] = True
     source = spark.createDataFrame(output, EDITORIAL_SCHEMA)
     if not spark.catalog.tableExists(target):
         source.write.format("delta").mode("overwrite").saveAsTable(target)

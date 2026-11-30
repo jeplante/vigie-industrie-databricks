@@ -218,11 +218,10 @@ The App configuration points `GOLD_NEWS_TABLE` at `official_news`, indicating
 that the newer official-news table is the current serving contract. Legacy
 News tables and audit history remain present for compatibility and evidence.
 
-Editorial source sufficiency is checked by the task after the loader returns.
-Because the loader may already have written acquired rows, failure of the
-minimum-source threshold is not a last-known-good transaction boundary. This
-is a localized reliability issue to address when Editorial News is next
-modified.
+Editorial source sufficiency is checked by the loader before any write since
+0.10.23: a batch below the minimum-source threshold is neither merged nor
+followed by the retention DELETE, so the last published articles stay served
+while the task fails and alerts.
 
 ## 5. P&C architecture
 
