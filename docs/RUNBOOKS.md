@@ -186,7 +186,27 @@ fichier de retour arriere; seul `environments` change, parametres, schedule et c
 Toujours valider un nouveau wheel par un run `dry_run=true` avant le prochain run planifie, et verifier que le contenu du
 wheel est identique aux sources (comparer `vigie_databricks/<module>.py` du wheel aux fichiers du depot).
 
-## 7. Retour arriere de l'App
+## 7. Deployer l'App (`scripts/deploy_vigie.py`)
+
+`apps.start` (Job `vigie-app-start`, chaque matin) relance le dernier deploiement **en recopiant son dossier source** : un
+fichier modifie a la main dans ce dossier passe donc en production le lendemain. L'App se deploie depuis une release
+immuable `vigie_gold_viewer_releases/<empreinte>/` (`apps/gold_viewer` sans caches, nommee par l'empreinte SHA-256 de son
+contenu); `deploy/app/vigie-gold-viewer.json` contient ses reglages (nom, description, ressources, dossier source).
+
+```bash
+python scripts/deploy_vigie.py app-release            # plan : empreinte et fichiers
+python scripts/deploy_vigie.py app-release --apply    # televerse; meme contenu = meme dossier, jamais ecrase
+python scripts/deploy_vigie.py app-deploy --release <empreinte>           # plan
+python scripts/deploy_vigie.py app-deploy --release <empreinte> --apply   # attend SUCCEEDED, verifie RUNNING/ACTIVE
+python scripts/deploy_vigie.py rollback --file deploy/rollback/vigie-gold-viewer-<horodatage>.json --apply
+```
+- `app-deploy` refuse une App qui a derive du depot, un compute qui n'est pas `ACTIVE` (lancer d'abord
+  `vigie-app-start`) ou une release absente ou alteree. Il ecrit un fichier de retour arriere et met a jour
+  `deploy/app/`; commiter les deux.
+- `check` signale l'etat de l'App, une derive de ses reglages, une release alteree, et a titre d'information un
+  `apps/gold_viewer` du depot plus recent que la release deployee.
+
+## 7 bis. Retour arriere de l'App (procedure manuelle)
 
 Source deployee: `/Workspace/Users/jerome.plante@hotmail.com/vigie_gold_viewer`.
 

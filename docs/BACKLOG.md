@@ -46,5 +46,5 @@ Aucune idée pour le moment (les idées 1 et 2 sont réalisées, voir Historique
 - 2026-10-08 : idée 3 close, absence expliquée dans l'App (pertes catastrophiques publiées par TD seul; ROE opérationnel sur douze mois glissants). Idée 8 ajoutée pour aller plus loin.
 - 2026-10-08 : idée 4 réalisée. Trois contrôles de plus sur les chiffres du chat (indicateur, unité, compagnie) et historique de 6 trimestres avec unités pour le chat vie; mesuré sur 64 réponses réelles du modèle.
 - 2026-10-08 : idée 6 réalisée (ratios semestriels et annuels d'Aviva Canada, publiés à part, `pnc_aviva.py`).
-- 2026-10-21 : idée 7 réalisée (exercice de retour arrière de l'App, noté dans `docs/RUNBOOKS.md` §7).
+- 2026-10-21 : idée 7 réalisée (exercice de retour arrière de l'App, noté dans `docs/RUNBOOKS.md` §7 bis).
 - 2026-11-29 : idée 9 ajoutée (Q4 de Sun Life sur EDGAR, à vérifier en février 2027).
