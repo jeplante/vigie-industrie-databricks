@@ -9,6 +9,7 @@ with the workspace user replaced by ``${user_name}`` so that no address is versi
     python scripts/deploy_vigie.py release --area vigie_databricks_finance [--apply]
     python scripts/deploy_vigie.py deploy --job vigie-finance-live --version 0.10.22 [--apply]
     python scripts/deploy_vigie.py rollback --file deploy/rollback/<file>.json [--apply]
+    python scripts/deploy_vigie.py create --job <name> [--version 0.10.26] [--unpaused] [--apply]
     python scripts/deploy_vigie.py app-release [--apply]
     python scripts/deploy_vigie.py app-deploy --release <fingerprint> [--apply]
 
@@ -41,6 +42,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 JOBS_DIR = ROOT / "deploy" / "jobs"
 ROLLBACK_DIR = ROOT / "deploy" / "rollback"
+RETIRED_DIR = ROOT / "deploy" / "retired"
 USER = "${user_name}"
 USER_ROOT = f"/Workspace/Users/{USER}/"
 MANIFEST = "release_manifest.json"
@@ -133,6 +135,13 @@ def _retarget_path(path: str, area: str, version: str) -> str:
         raise ValueError(f"unsupported workspace path (neither wheel nor config): {path}")
     rest = parts[parts.index("config") + 1:]
     return "/".join([f"{prefix}{version}", "config", *rest])
+
+
+def retarget_or_exit(settings: dict[str, Any], version: str) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+    try:
+        return retarget(settings, version)
+    except ValueError as error:
+        raise SystemExit(f"cannot move this Job to a release: {error}") from None
 
 
 def retarget(settings: dict[str, Any], version: str) -> tuple[dict[str, Any], list[tuple[str, str]]]:
@@ -248,6 +257,9 @@ class Workspace:
 
     def active_runs(self, job_id: int) -> int:
         return len(list(self.client.jobs.list_runs(job_id=job_id, active_only=True)))
+
+    def create(self, settings: dict[str, Any]) -> int:
+        return int(self.client.api_client.do("POST", "/api/2.1/jobs/create", body=settings)["job_id"])
 
     def update(self, job_id: int, new_settings: dict[str, Any]) -> None:
         self.client.api_client.do("POST", "/api/2.1/jobs/update", body={"job_id": job_id, "new_settings": new_settings})
@@ -497,7 +509,7 @@ def command_deploy(workspace: Workspace, name: str, version: str, apply: bool) -
     drift = differences(repository[name], live)
     if drift:
         raise SystemExit(f"{name} drifted from the repository at {drift}: reconcile before deploying")
-    planned, changes = retarget(live["settings"], version)
+    planned, changes = retarget_or_exit(live["settings"], version)
     area = area_of(live["settings"])
     for before, after in changes:
         print(f"{before}\n  -> {after}")
@@ -531,6 +543,54 @@ def command_deploy(workspace: Workspace, name: str, version: str, apply: bool) -
     print(f"updated {job_file(name).relative_to(ROOT)}; commit it with the release")
     if unexpected:
         print(f"WARNING: live settings differ from the plan at {unexpected}")
+        return 1
+    return 0
+
+
+def command_create(workspace: Workspace, name: str, version: str | None, unpaused: bool, apply: bool) -> int:
+    """Recreate a Job from deploy/jobs or deploy/retired; paused unless ``unpaused``. Never replaces a live Job."""
+    source = job_file(name) if job_file(name).exists() else RETIRED_DIR / f"{name}.json"
+    if not source.exists():
+        raise SystemExit(f"{name} is neither in deploy/jobs nor in deploy/retired")
+    if name in workspace.jobs():
+        raise SystemExit(f"a Job named {name} already exists: use deploy, not create")
+    settings = json.loads(source.read_text(encoding="utf-8"))["settings"]
+    if version:
+        settings, changes = retarget_or_exit(settings, version)
+        for before, after in changes:
+            print(f"{before}\n  -> {after}")
+        release = release_status(workspace, f"{USER_ROOT}{area_of(settings)}/{version}")
+        if release != "intact":
+            message = f"release {area_of(settings)}/{version} is {release}: run release first"
+            if apply:
+                raise SystemExit(message)
+            print("BLOCKED " + message)
+            return 1
+    missing = [path for path in workspace_paths(settings) if not workspace.exists(denormalize(path, workspace.user_name))]
+    if missing:
+        message = f"missing workspace paths {missing}"
+        if apply:
+            raise SystemExit(message)
+        print("BLOCKED " + message)
+        return 1
+    schedule = settings.get("schedule")
+    if schedule and not unpaused:
+        settings = {**settings, "schedule": {**schedule, "pause_status": "PAUSED"}}
+    print(f"create {name} from {source.relative_to(ROOT)}; schedule: "
+          + (settings["schedule"]["pause_status"] if schedule else "none"))
+    if not apply:
+        print("plan only: rerun with --apply")
+        return 0
+    job_id = workspace.create(denormalize(settings, workspace.user_name))
+    created = live_normalized(workspace)[name]
+    JOBS_DIR.mkdir(parents=True, exist_ok=True)
+    job_file(name).write_text(dump(created), encoding="utf-8")
+    if source.parent == RETIRED_DIR:
+        source.unlink()
+    unexpected = differences(settings, created["settings"])
+    print(f"created {name} (job_id {job_id}); wrote {job_file(name).relative_to(ROOT)}; commit it")
+    if unexpected:
+        print(f"WARNING: created settings differ from the plan at {unexpected}")
         return 1
     return 0
 
@@ -577,6 +637,11 @@ def main(argv: list[str] | None = None) -> int:
     rollback = commands.add_parser("rollback")
     rollback.add_argument("--file", required=True, type=Path)
     rollback.add_argument("--apply", action="store_true")
+    create = commands.add_parser("create")
+    create.add_argument("--job", required=True)
+    create.add_argument("--version")
+    create.add_argument("--unpaused", action="store_true", help="keep an UNPAUSED schedule (default: create paused)")
+    create.add_argument("--apply", action="store_true")
     app_release = commands.add_parser("app-release")
     app_release.add_argument("--apply", action="store_true")
     app_deploy = commands.add_parser("app-deploy")
@@ -592,6 +657,8 @@ def main(argv: list[str] | None = None) -> int:
         return command_release(workspace, args.area, args.apply)
     if args.command == "deploy":
         return command_deploy(workspace, args.job, args.version, args.apply)
+    if args.command == "create":
+        return command_create(workspace, args.job, args.version, args.unpaused, args.apply)
     if args.command == "app-release":
         return command_app_release(workspace, args.apply)
     if args.command == "app-deploy":

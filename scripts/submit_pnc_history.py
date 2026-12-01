@@ -86,7 +86,8 @@ def main():
     for local, target in files:
         with local.open("rb") as stream:
             client.workspace.upload(target, stream, format=ImportFormat.AUTO, overwrite=True)
-    spec = json.loads((ROOT / "databricks_pnc_acquire_job.template.json").read_text(encoding="utf-8")
+    # One-off task spec (not a Job): <workspace-path> and the wheel are filled in for this run.
+    spec = json.loads((ROOT / "deploy" / "templates" / "pnc-acquire-oneoff.json").read_text(encoding="utf-8")
                       .replace("<workspace-path>", remote))
     spec["environments"][0]["spec"]["dependencies"] = [remote + "/" + wheel_name]
     token = hashlib.sha256(f"{version}:{manifest.stem}:{args.run_token}".encode()).hexdigest()

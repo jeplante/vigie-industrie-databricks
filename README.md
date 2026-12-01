@@ -81,19 +81,15 @@ uv run --extra databricks_connect --python 3.12 pytest -m databricks_connect -q 
 
 ## Déploiement Finance
 
-`databricks_slice4_job.template.json` décrit le Job Finance live quotidien utilisant le
-wheel `0.7.0`. Le Job s'exécute à 06:15 `America/Toronto`, avec `dry_run=false`,
-et notifie le propriétaire par courriel en cas d'échec. Une source absente fait
-échouer le run et déclenche donc la même alerte.
+Les réglages réels de chaque Job sont versionnés dans `deploy/jobs/<job>.json` et ceux de l'App dans
+`deploy/app/`; `scripts/deploy_vigie.py` publie des releases immuables (wheel + `config/`), déploie,
+recrée un Job retiré (`create`, en pause par défaut) et vérifie la dérive (`check`). Procédure complète :
+`docs/RUNBOOKS.md` §6 et §7. Le Job Finance live s'exécute à 06:15 `America/Toronto`, avec
+`dry_run=false`, et notifie le propriétaire par courriel en cas d'échec; une source absente fait échouer
+le run et déclenche donc la même alerte.
 
-1. construire et téléverser le wheel;
-2. téléverser `config/` et la fixture d'acceptation aux chemins configurés;
-3. vérifier ou créer le volume Unity Catalog de contenu brut;
-4. lancer les tests Databricks Connect;
-5. exécuter un run fixture borné, puis un rerun identique;
-6. vérifier l'audit, la réconciliation et les droits read-only de l'App;
-7. après chaque changement de source, refaire un dry-run 4/4 puis deux runs
-   persistants idempotents avant de conserver le schedule actif.
+Après chaque changement de source : essai à blanc 4/4, puis deux runs persistants idempotents avant de
+conserver le schedule actif.
 
 L'App affiche pour chaque KPI Finance la période, la fraîcheur et le lien du
 document officiel. Son panneau de santé expose aussi les quatre sources, les

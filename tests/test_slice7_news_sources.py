@@ -125,21 +125,9 @@ def test_multi_source_failure_is_isolated(monkeypatch):
 
 
 def test_legacy_statcan_job_is_decommissioned():
-    template = json.loads(Path("databricks_slice6_news_job.template.json").read_text(encoding="utf-8"))
-    parameters = {item["name"]: item["default"] for item in template["parameters"]}
-    sources = json.loads(parameters["sources_json"])
-    assert sources == []
-    assert parameters["source_mode"] == "live"
-    assert parameters["max_articles"] == "25"
-    assert parameters["max_model_calls"] == "10"
-    assert parameters["ai_audit_object"] == "workspace.vigie.news_ai_run_audit"
-    assert template["schedule"] == {
-        "quartz_cron_expression": "0 0 0/6 * * ?",
-        "timezone_id": "America/Toronto",
-        "pause_status": "PAUSED",
-    }
-    ai_task = next(task for task in template["tasks"] if task["task_key"] == "news_ai_enrichment")
-    task_parameters = ai_task["python_wheel_task"]["parameters"]
-    assert "--max-model-calls" in task_parameters
-    assert "--audit-object" in task_parameters
-    assert "{{job.run_id}}" in task_parameters
+    """No versioned Job reads Statistics Canada, and the stale root templates that could revive it are gone."""
+    root = Path(__file__).resolve().parents[1]
+    assert not list(root.glob("databricks_*.json"))
+    for job in (root / "deploy" / "jobs").glob("*.json"):
+        assert "statcan" not in job.read_text(encoding="utf-8").lower(), job.name
+
