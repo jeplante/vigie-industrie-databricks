@@ -80,6 +80,11 @@ class FakeWorkspace:
     def active_runs(self, job_id):
         return self.active
 
+    def create(self, settings):
+        job_id = 100 + len(self._jobs)
+        self._jobs.append({"job_id": job_id, "settings": copy.deepcopy(settings)})
+        return job_id
+
     def update(self, job_id, new_settings):
         self.updates.append((job_id, copy.deepcopy(new_settings)))
         job = next(job for job in self._jobs if job["job_id"] == job_id)
@@ -109,6 +114,7 @@ def publish_release(workspace, area, version, files=None):
 def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(deploy, "JOBS_DIR", tmp_path / "deploy" / "jobs")
     monkeypatch.setattr(deploy, "ROLLBACK_DIR", tmp_path / "deploy" / "rollback")
+    monkeypatch.setattr(deploy, "RETIRED_DIR", tmp_path / "deploy" / "retired")
     monkeypatch.setattr(deploy, "ROOT", tmp_path)
     monkeypatch.setattr(deploy, "APP_FILE", tmp_path / "deploy" / "app" / "vigie-gold-viewer.json")
     source = tmp_path / "apps" / "gold_viewer"
@@ -341,3 +347,62 @@ def test_app_deploy_reports_a_failed_deployment(repo):
     deploy.command_snapshot(workspace)
     deploy.command_app_release(workspace, apply=True)
     assert deploy.command_app_deploy(workspace, deploy.app_fingerprint(deploy.app_files()), apply=True) == 1
+
+
+def _retire(repo, workspace):
+    deploy.command_snapshot(workspace)
+    retired = repo / "deploy" / "retired"
+    retired.mkdir(parents=True)
+    (repo / "deploy" / "jobs" / "vigie-finance-live.json").rename(retired / "vigie-finance-live.json")
+    workspace._jobs.clear()
+
+
+def test_create_refuses_an_existing_job(repo):
+    workspace = FakeWorkspace([live_job()])
+    deploy.command_snapshot(workspace)
+    with pytest.raises(SystemExit, match="already exists"):
+        deploy.command_create(workspace, "vigie-finance-live", None, False, apply=True)
+
+
+def test_create_recreates_a_retired_job_paused_on_a_release(repo, capsys):
+    workspace = FakeWorkspace([live_job()])
+    _retire(repo, workspace)
+    publish_release(workspace, "vigie_databricks_finance", "0.10.26")
+
+    assert deploy.command_create(workspace, "vigie-finance-live", "0.10.26", False, apply=False) == 0
+    assert workspace._jobs == [] and "schedule: PAUSED" in capsys.readouterr().out
+
+    assert deploy.command_create(workspace, "vigie-finance-live", "0.10.26", False, apply=True) == 0
+    created = workspace.jobs()["vigie-finance-live"]["settings"]
+    assert created["schedule"]["pause_status"] == "PAUSED"
+    assert all("0.10.26" in path for path in deploy.workspace_paths(deploy.normalize(created, USER)))
+    assert (repo / "deploy" / "jobs" / "vigie-finance-live.json").exists()
+    assert not (repo / "deploy" / "retired" / "vigie-finance-live.json").exists()
+
+
+def test_create_keeps_the_schedule_only_on_request(repo):
+    workspace = FakeWorkspace([live_job()], {ROOT + "vigie_databricks_finance/config": b"",
+                                             ROOT + "vigie_databricks_finance/config/editorial_news_sources.json": b"",
+                                             ROOT + "vigie_databricks_finance/vigie_databricks_foundation-0.10.19-py3-none-any.whl": b""})
+    _retire(repo, workspace)
+    assert deploy.command_create(workspace, "vigie-finance-live", None, True, apply=True) == 0
+    assert workspace.jobs()["vigie-finance-live"]["settings"]["schedule"]["pause_status"] == "UNPAUSED"
+
+
+def test_create_refuses_a_missing_release_or_path(repo):
+    workspace = FakeWorkspace([live_job()])
+    _retire(repo, workspace)
+    with pytest.raises(SystemExit, match="release first"):
+        deploy.command_create(workspace, "vigie-finance-live", "0.10.26", False, apply=True)
+    with pytest.raises(SystemExit, match="missing workspace paths"):
+        deploy.command_create(workspace, "vigie-finance-live", None, False, apply=True)
+    assert workspace._jobs == []
+
+
+def test_create_reports_an_unsupported_path_without_a_traceback(repo):
+    job = live_job()
+    job["settings"]["tasks"][0]["python_wheel_task"]["parameters"].append(ROOT + "vigie_databricks_finance/manifest.yaml")
+    workspace = FakeWorkspace([job])
+    _retire(repo, workspace)
+    with pytest.raises(SystemExit, match="cannot move this Job to a release: unsupported workspace path"):
+        deploy.command_create(workspace, "vigie-finance-live", "0.10.26", False, apply=False)

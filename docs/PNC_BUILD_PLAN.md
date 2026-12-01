@@ -129,7 +129,8 @@ The read-only check is reproducible with `scripts/verify_pnc_staging.py`.
 ### Remote execution preparation
 
 Package version 0.10.0 includes the P&C acquisition entry point. The template
-`databricks_pnc_acquire_job.template.json` defines a manual-only acquisition job,
+`databricks_pnc_acquire_job.template.json` (since 2026-12-01: `deploy/templates/pnc-acquire-oneoff.json`,
+used by `scripts/submit_pnc_history.py` for one-off runs; the Job it created was retired) defines a manual-only acquisition job,
 with no retries and a ten-minute timeout. Replace `<workspace-path>` with the
 uploaded package/config location. The configured raw volume must already exist
 and the job identity needs write access to it and the target schema.

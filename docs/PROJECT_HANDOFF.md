@@ -128,7 +128,8 @@ Principes :
   pour la vie, le monitor et app-start; `vigie_pnc/0.10.23/` pour `vigie-pnc-news`). Le dossier partage
   `vigie_databricks_finance/config` n'est plus lu par aucun Job; suppression prevue apres verification (rappel du
   2026-12-07). `vigie-pnc-acquisition-review` a ete supprime le 2026-11-30 (reglages dans `deploy/retired/`).
-- Les fichiers `databricks_*.json` de la racine sont des gabarits de creation : leurs wheels ne refletent pas l'etat deploye.
+- Plus de gabarits `databricks_*.json` a la racine (supprimes le 2026-12-01) : un Job se recree avec
+  `deploy_vigie.py create` depuis `deploy/jobs/` ou `deploy/retired/`.
 
 ### App
 

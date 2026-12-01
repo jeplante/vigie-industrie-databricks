@@ -169,7 +169,10 @@ python scripts/deploy_vigie.py rollback --file deploy/rollback/<fichier>.json --
 - Ensuite : `dry_run=true` sur le Job (§4), puis commiter `deploy/jobs/` et `deploy/rollback/` mis a jour.
 - Changer un reglage de Job a la main (schedule, pause, parametre) rend `check` rouge : relancer `snapshot` et commiter,
   ou annuler le changement.
-- Les gabarits `databricks_*.json` a la racine ne servent qu'a creer un Job; leurs versions de wheel sont anciennes.
+- Recreer un Job (supprime ou retire dans `deploy/retired/`) : `create --job <nom> [--version V] --apply`; il est cree
+  **en pause** sauf `--unpaused`, puis enregistre dans `deploy/jobs/`. Les anciens gabarits `databricks_*.json` de la
+  racine ont ete supprimes le 2026-12-01; `deploy/templates/pnc-acquire-oneoff.json` ne sert qu'aux runs ponctuels de
+  `scripts/submit_pnc_history.py`.
 
 ## 6 bis. Retour arriere d'un wheel ou de la configuration d'un Job (procedure manuelle)
 
