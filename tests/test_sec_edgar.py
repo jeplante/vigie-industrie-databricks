@@ -160,6 +160,7 @@ AGENT_SUBMISSIONS = {"filings": {"recent": {
 
 def release_html(headline, dateline, body="Sun Life Financial Inc. (TSX: SLF) (NYSE: SLF) today announced the item. " * 12):
     return (f"<html><head><title>ex991</title><style>p {{margin:0}}</style></head><body>"
+            f"<p>EX-99.1 2 ex991.htm NEWS RELEASE DATED OCTOBER 8, 2026</p>"
             f"<p>Exhibit 99.1</p><img src='logo.jpg'><p>{headline}</p><p>{dateline}{body}</p>"
             "<p><b>About Sun Life</b></p></body></html>")
 
@@ -221,3 +222,14 @@ def test_sunlife_news_adds_financial_announcements_after_the_results_row():
     ]  # the mini-tender caution matches no financial keyword, as with the former newsroom filter
     assert rows[1]["published_at"].date().isoformat() == "2026-11-18"
     assert rows[1]["source_url"].endswith("000127956926001089/ex991.htm")
+
+
+def test_parse_release_drops_the_edgar_document_header():
+    # As published on 2026-11-30: the EDGAR header and marker preceded the headline in the extracted text.
+    html = ("<p>EX-99.1 2 ex991.htm NEWS RELEASE DATED SEPTEMBER 29, 2026</p><p>Exhibit 99.1</p>"
+            "<p>Sun Life Announces Executive Appointment to Lead Investor Relations</p>"
+            "<p>TORONTO, Sept. 29, 2026 /CNW/ - Sun Life Financial Inc. today announced.</p>")
+    release = sec_edgar.parse_release(html)
+    assert release["headline"] == "Sun Life Announces Executive Appointment to Lead Investor Relations"
+    assert release["published_at"].date().isoformat() == "2026-09-29"
+    assert sec_edgar.parse_release("<p>EX-99.1 2 ex991.htm NEWS RELEASE</p><p>TORONTO, Sept. 29, 2026 /CNW/ - x</p>") is None
