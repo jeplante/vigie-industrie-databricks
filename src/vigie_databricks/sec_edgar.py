@@ -108,7 +108,13 @@ def parse_release(html: str) -> dict[str, object] | None:
     match = _DATELINE.search(text)
     if not match:
         return None
-    headline = re.sub(r"^Exhibit\s+99\.\d+\s*", "", text[:match.start()].strip(), flags=re.I).strip()
+    # The exhibit opens with EDGAR's document header (``EX-99.1 2 ex991.htm NEWS RELEASE DATED ...``) then the
+    # ``Exhibit 99.1`` marker: the headline is what follows the last marker.
+    head = text[:match.start()]
+    markers = list(re.finditer(r"Exhibit\s+99\.\d+", head, flags=re.I))
+    headline = (head[markers[-1].end():] if markers else head).strip()
+    if re.match(r"EX-99", headline, flags=re.I):
+        return None
     month = _MONTHS.get(match["month"][:3].lower())
     if not headline or len(headline) > 300 or month is None:
         return None
