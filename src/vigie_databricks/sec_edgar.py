@@ -77,12 +77,19 @@ class _Text(HTMLParser):
         self.parts: list[str] = []
         self._hidden = 0
 
+    # Block boundaries become line breaks, so a headline and its sub-headline stay apart.
+    BLOCKS = {"p", "div", "br", "tr", "td", "li", "table", "h1", "h2", "h3", "h4", "h5", "h6"}
+
     def handle_starttag(self, tag, attrs):
         self._hidden += tag in {"style", "script", "title"}
+        if tag in self.BLOCKS:
+            self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in {"style", "script", "title"} and self._hidden:
             self._hidden -= 1
+        if tag in self.BLOCKS:
+            self.parts.append("\n")
 
     def handle_data(self, data):
         if not self._hidden:
@@ -98,21 +105,34 @@ _DATELINE = re.compile(r"\b[A-Z][A-Z .'-]+, (?P<month>[A-Z][a-z]{2,8})\.? (?P<da
 def parse_release(html: str) -> dict[str, object] | None:
     """Headline, date and opening of a Sun Life news release exhibit; None when its shape is not recognized.
 
-    The headline is the text between the optional ``Exhibit 99.1`` marker and the CNW dateline, which every
-    release filed by Sun Life's agent carries. Nothing is guessed: an unrecognized exhibit is skipped.
+    The headline is the first block after the last ``Exhibit 99.x`` marker and before the CNW dateline, which every
+    release filed by Sun Life's agent carries; a sub-headline in the next block is left out. The exhibit opens
+    with EDGAR's document header (``EX-99.1 2 ex991.htm NEWS RELEASE DATED ...``) before that marker. Nothing is
+    guessed: an unrecognized exhibit is skipped.
     """
     parser = _Text()
     parser.feed(html)
     parser.close()
-    text = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+    raw = "".join(parser.parts)
+    text = re.sub(r"\s+", " ", raw).strip()
     match = _DATELINE.search(text)
     if not match:
         return None
-    # The exhibit opens with EDGAR's document header (``EX-99.1 2 ex991.htm NEWS RELEASE DATED ...``) then the
-    # ``Exhibit 99.1`` marker: the headline is what follows the last marker.
-    head = text[:match.start()]
-    markers = list(re.finditer(r"Exhibit\s+99\.\d+", head, flags=re.I))
-    headline = (head[markers[-1].end():] if markers else head).strip()
+    blocks = [line for line in (re.sub(r"\s+", " ", part).strip() for part in raw.split("\n")) if line]
+    head: list[str] = []
+    for block in blocks:
+        found = _DATELINE.search(block)
+        if found:
+            head.append(block[:found.start()].strip())
+            break
+        head.append(block)
+    marker = max((index for index, block in enumerate(head) if re.search(r"Exhibit\s+99\.\d+", block, re.I)),
+                 default=None)
+    if marker is not None:
+        rest = re.split(r"Exhibit\s+99\.\d+", head[marker], flags=re.I)[-1].strip()
+        head = ([rest] if rest else []) + head[marker + 1:]
+    head = [block for block in head if block]
+    headline = head[0] if head else ""
     if re.match(r"EX-99", headline, flags=re.I):
         return None
     month = _MONTHS.get(match["month"][:3].lower())

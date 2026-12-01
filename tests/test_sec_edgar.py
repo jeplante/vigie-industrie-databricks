@@ -233,3 +233,20 @@ def test_parse_release_drops_the_edgar_document_header():
     assert release["headline"] == "Sun Life Announces Executive Appointment to Lead Investor Relations"
     assert release["published_at"].date().isoformat() == "2026-09-29"
     assert sec_edgar.parse_release("<p>EX-99.1 2 ex991.htm NEWS RELEASE</p><p>TORONTO, Sept. 29, 2026 /CNW/ - x</p>") is None
+
+
+def test_parse_release_keeps_the_headline_without_its_sub_headline():
+    # As published on 2026-11-30: the sub-headline was glued to the headline.
+    html = ("<p>EX-99.1 2 ex991.htm NEWS RELEASE DATED SEPTEMBER 29, 2026</p><p>Exhibit 99.1</p><img src='logo.jpg'>"
+            "<p><b>Sun Life Announces Executive Appointment to Lead Investor Relations</b></p>"
+            "<p><i>Darko Mihelic joins Sun Life as Senior Vice-President, Head of Investor Relations</i></p>"
+            "<p>TORONTO, Sept. 29, 2026 /CNW/ - Sun Life Financial Inc. today announced.</p>")
+    release = sec_edgar.parse_release(html)
+    assert release["headline"] == "Sun Life Announces Executive Appointment to Lead Investor Relations"
+    assert release["summary"] == "Sun Life Financial Inc. today announced."
+
+
+def test_parse_release_reads_a_headline_split_by_line_breaks_inside_one_block():
+    html = "<div>Exhibit 99.1<br>Sunlife redeems Series 2021-1 Debentures<br>TORONTO, Nov. 18, 2026 /CNW/ -- Text.</div>"
+    release = sec_edgar.parse_release(html)
+    assert release["headline"] == "Sunlife redeems Series 2021-1 Debentures"
