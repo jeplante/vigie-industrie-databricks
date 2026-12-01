@@ -115,7 +115,7 @@ Principes :
 | vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.23 | `pnc_news` -> `pnc_acquire` |
 | vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.23 | `app_start` |
 | vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.23 | `operations_monitor` |
-| vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.23 | `official_news` -> `editorial_news` |
+| vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.24 | `official_news` -> `editorial_news` |
 | vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.23 | `finance_history_extract` -> `finance_history_publish` |
 
 - Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
