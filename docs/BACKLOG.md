@@ -27,6 +27,16 @@ Aucune idée pour le moment (les idées 1 et 2 sont réalisées, voir Historique
 
 ## Priorité basse
 
+### 10. Titre des annonces SLF sans leur sous-titre
+- **Constat du 2026-12-01 :** le parseur des annonces SLF (`sec_edgar.parse_release`) colle le sous-titre au titre
+  quand le communiqué en a un (ex. nomination du 2026-09-29 : « ... Investor Relations Darko Mihelic joins Sun Life
+  as ... »). Une tentative fondée sur les blocs HTML (0.10.25) coupait les vrais titres, répartis sur plusieurs
+  blocs : retour arrière le même jour (PR #88).
+- **Pourquoi :** le titre reste lisible mais trop long; une seule annonce touchée au 2026-12-01. Laissé tel quel
+  sur décision du user.
+- **Fait quand :** un échantillon réel du HTML de `ex991.htm` (run de diagnostic Databricks, sans écriture) fige la
+  structure dans un test, et le titre publié n'a plus de sous-titre sans qu'aucun titre réel soit coupé.
+
 ### 8. Pertes catastrophiques P&C à partir des rapports de gestion
 - **Constat du 2026-10-08 :** le site investisseurs d'Intact refuse les lecteurs automatisés (HTTP 405, y compris
   sa page de rapports trimestriels); Definity publie ses rapports sur s28.q4cdn.com, liste chargée en JavaScript.
@@ -48,3 +58,4 @@ Aucune idée pour le moment (les idées 1 et 2 sont réalisées, voir Historique
 - 2026-10-08 : idée 6 réalisée (ratios semestriels et annuels d'Aviva Canada, publiés à part, `pnc_aviva.py`).
 - 2026-10-21 : idée 7 réalisée (exercice de retour arrière de l'App, noté dans `docs/RUNBOOKS.md` §7 bis).
 - 2026-11-29 : idée 9 ajoutée (Q4 de Sun Life sur EDGAR, à vérifier en février 2027).
+- 2026-12-01 : idée 10 ajoutée (sous-titre collé au titre des annonces SLF, laissé tel quel).
