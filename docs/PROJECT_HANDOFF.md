@@ -125,9 +125,10 @@ Principes :
   `deploy`, `rollback`; `docs/RUNBOOKS.md` §6). Une release `<zone>/<version>/` est immuable (wheel, `config/`,
   empreintes SHA-256).
 - Depuis le 2026-11-30, les six Jobs tournent sur des releases immuables 0.10.23 (`vigie_databricks_finance/0.10.23/`
-  pour la vie, le monitor et app-start; `vigie_pnc/0.10.23/` pour `vigie-pnc-news`). Le dossier partage
-  `vigie_databricks_finance/config` n'est plus lu par aucun Job; suppression prevue apres verification (rappel du
-  2026-12-07). `vigie-pnc-acquisition-review` a ete supprime le 2026-11-30 (reglages dans `deploy/retired/`).
+  pour la vie, le monitor et app-start; `vigie_pnc/0.10.23/` pour `vigie-pnc-news`). L'ancien dossier partage
+  `vigie_databricks_finance/config` a ete supprime le 2026-12-07 avec l'accord du user (aucun Job ne le lisait, une
+  semaine de runs planifies sans echec, contenu identique a `config/` de main); les trois fichiers de retour arriere
+  du 2026-11-30 qui y pointaient ont ete retires de `deploy/rollback/` (historique git). `vigie-pnc-acquisition-review` a ete supprime le 2026-11-30 (reglages dans `deploy/retired/`).
 - Plus de gabarits `databricks_*.json` a la racine (supprimes le 2026-12-01) : un Job se recree avec
   `deploy_vigie.py create` depuis `deploy/jobs/` ou `deploy/retired/`.
 
