@@ -34,10 +34,6 @@ def test_format_value_single_convention():
     assert shared_ui.format_value(None, "billion") == "—"
 
 
-def test_vigie_header_structure():
-    html = shared_ui.vigie_header("Eyebrow", "Titre", "Sous-titre")
-    assert "vigie-header" in html and "vigie-eyebrow" in html and "<h1>Titre</h1>" in html
-
 
 # --- life universe unchanged ---------------------------------------------
 

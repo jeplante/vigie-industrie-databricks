@@ -291,10 +291,25 @@ def test_pnc_page_has_source_sidebar_and_summary_history_tabs(monkeypatch):
              unit="CAD_BILLION", source_url="https://example.com/td"),
     ]
     view = View()
-    module.render_pnc_page(view, rows)
-    assert view.tab_labels == [["Synthèse", "Par compagnie"], ["IFC", "AV", "TD", "DFY"]]
+    events = []
+    view.markdown = lambda html, **kwargs: (events.append(("markdown", html)), setattr(view, "html", view.html + html))
+    view.error = lambda message: events.append(("error", message))
+    original_tabs = view.tabs
+    view.tabs = lambda labels: (events.append(("tabs", list(labels))), original_tabs(labels))[1]
+    alerts = [{"status": "alert", "entity": "TD", "message": "2026-Q4: KPI P&C non publiés"}]
+    module.render_pnc_page(view, rows, alerts)
+    assert view.tab_labels == [["Historique", "Par compagnie", "Actualités", "Questionner la Vigie", "État des sources"],
+                               ["IFC", "AV", "TD", "DFY"]]
+    order = [kind if kind != "markdown" else ("table" if "comparison-columns" in body else
+                                              "header" if "vigie-bar" in body else "markdown")
+             for kind, body in events]
+    assert order.index("header") < order.index("error") < order.index("table") < order.index("tabs")
+    assert "Vigie · Assurance de dommages" in view.html and "vigie-header" not in view.html
+    assert ("error", "TD : 2026-Q4: KPI P&C non publiés") in events
     assert ("Assureurs de dommages", "2 / 4") in view.metrics
     assert "Période de référence : 2026-Q2" in view.captions
+    # the full sentences moved from the sidebar to the État des sources tab
+    assert "<strong>IFC</strong><span class='source-text'>2026-Q2 · 1 KPI · clôture 2026-06-30 · Civil" in view.html
     assert "<span class='source-state'>OK</span><strong>IFC</strong></li>" in view.html  # compact sidebar
     assert "source-na'><span class='source-state'>N/A</span><strong>AV</strong>" in view.html
     assert "source-na'><span class='source-state'>N/A</span><strong>DFY</strong>" in view.html

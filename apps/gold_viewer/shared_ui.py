@@ -57,17 +57,6 @@ def format_value(value: Any, kind: str, metric_id: str | None = None) -> str:
     return f"{number:.1f} %"
 
 
-def vigie_header(eyebrow: str, title: str, subtitle: str) -> str:
-    """The branded page header, parameterised per universe."""
-    return (
-        "<header class='vigie-header'>"
-        f"<p class='vigie-eyebrow'>{escape(eyebrow)}</p>"
-        f"<h1>{escape(title)}</h1>"
-        f"<p>{escape(subtitle)}</p>"
-        "</header>"
-    )
-
-
 def row_open(company_id: str) -> str:
     return f"<tr style='--company-colour:{escape(brand_colour(company_id))}'>"
 

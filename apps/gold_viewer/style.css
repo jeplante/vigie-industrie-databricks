@@ -1,10 +1,6 @@
 :root { color-scheme: light; }
 .stApp { background: #f4f7f9; color: #0f2433; }
 .stMainBlockContainer { max-width: 1240px; padding-top: 2rem; }
-.vigie-header { background: linear-gradient(120deg,#123b4a,#146c7e); color: white; padding: 2.1rem 2rem; border-radius: .8rem; margin-bottom: 1.5rem; }
-.vigie-header h1 { color: white; font-size: clamp(1.8rem,4vw,2.65rem); letter-spacing: -.03em; padding: 0; margin-bottom: .3rem; }
-.vigie-header p { color: #d8ebee; margin: 0; }
-.vigie-header .vigie-eyebrow { color: #efbb3e; font-size: .78rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .4rem; }
 .section-eyebrow { color: #146c7e; font-size: .76rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin: 1.4rem 0 .2rem; }
 [data-testid="stTabs"] button { color: #45616d; font-weight: 750; font-size: 1rem; }
 [data-testid="stTabs"] button[aria-selected="true"] { color: #123b4a; }
@@ -43,7 +39,7 @@ h2,h3 { color: #123b4a; letter-spacing: -.02em; }
 [data-testid="stCaptionContainer"] { color: #5f6f7d; }
 [data-testid="stLinkButton"] a { background: white; color: #146c7e; border: 1px solid #d7e0e5; border-radius: .55rem; font-weight: 700; }
 a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; outline-offset: 3px; }
-@media(max-width:620px) { .vigie-header { padding: 1.4rem 1rem; } .stMainBlockContainer { padding: 1rem; } }
+@media(max-width:620px) { .stMainBlockContainer { padding: 1rem; } }
 /* 2026-12-20: one column per company; indicator labels stay visible when the table scrolls on a phone. */
 .comparison-columns thead th { border-top: 4px solid var(--company-colour, #d7e0e5); text-align: center; }
 .comparison-columns thead th.comparison-corner { border-top-color: transparent; }
@@ -56,3 +52,4 @@ a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; o
 .vigie-bar-status { margin-left: auto; font-weight: 700; font-size: .85rem; border-radius: .5rem; padding: .1rem .55rem; }
 .status-ok { background: #e2f5ec; color: #087f5b; } .status-warn { background: #fff4d6; color: #8a5a00; } .status-error { background: #ffeaeb; color: #a12a31; }
 .source-compact .source-row { padding: .2rem 0 .2rem .6rem; }
+.vigie-details { margin: .3rem 0 .8rem; color: #45616d; font-size: .85rem; } .vigie-details summary { cursor: pointer; font-weight: 700; color: #146c7e; }

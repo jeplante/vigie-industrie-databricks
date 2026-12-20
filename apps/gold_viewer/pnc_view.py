@@ -15,7 +15,8 @@ from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values
 from news_filter import filter_articles, news_facets
 from pnc_yoy import favourability, kind_of as _kind, pnc_yoy, prior_year_period as _prior_year_period
-from source_status import SidebarSection, alert_rows, pnc_acquisition_rows, pnc_news_rows, pnc_sources, render_sidebar
+from source_status import (SidebarSection, alert_rows, pnc_acquisition_rows, pnc_news_rows, pnc_sources, render_critical_alerts,
+                           render_sidebar, render_source_status, status_summary)
 
 from shared_ui import (
     company_columns_table,
@@ -28,7 +29,7 @@ from shared_ui import (
     row_open,
     table_shell,
     value_cell,
-    vigie_header,
+    compact_header_html,
 )
 
 COMPANIES = (
@@ -299,7 +300,7 @@ def render_pnc_history(st, all_rows):
         st.caption("Valeurs trimestrielles validées. Les ratios restent des valeurs du trimestre; les clôtures et calendriers figurent dans l’infobulle.")
     if any(row["calendar"] == "Fiscal" for row in records):
         st.caption("TD suit un exercice fiscal : son trimestre affiché sous la même étiquette se termine deux mois avant celui des autres assureurs.")
-    st.vega_lite_chart(history_spec(records, (("closing", "Clôture"), ("calendar", "Calendrier"))), use_container_width=True)
+    st.vega_lite_chart(history_spec(records, (("closing", "Clôture"), ("calendar", "Calendrier"))), width="stretch")
     st.caption("Survolez un point pour voir son rapport officiel; cliquez sur un point pour l’ouvrir.")
     source_company = st.selectbox("Rapport source du graphique", chosen, key="pnc-history-source-company")
     latest = max((row for row in records if row["company_id"] == source_company and row.get("source_url")),
@@ -330,9 +331,6 @@ def render_pnc_chat(st, rows, news_articles, ask_fn=None):
     import logging
     import pnc_chat
 
-    st.divider()
-    st.markdown("<p class='section-eyebrow'>Assistant fondé sur les données publiées</p>", unsafe_allow_html=True)
-    st.subheader("Questionner la Vigie")
     st.caption("Les réponses sont limitées aux KPI P&C publiés, aux communiqués et aux documents officiels cités. Ce n'est pas un conseil financier.")
     examples = (
         "Compare les ratios combinés des assureurs pour le dernier trimestre",
@@ -341,7 +339,7 @@ def render_pnc_chat(st, rows, news_articles, ask_fn=None):
     )
     selected_example = None
     for column, example in zip(st.columns(3), examples):
-        if column.button(example, use_container_width=True, key=f"pnc-chat-example-{example[:12]}"):
+        if column.button(example, width="stretch", key=f"pnc-chat-example-{example[:12]}"):
             selected_example = example
     if "pnc_chat_messages" not in st.session_state:
         st.session_state["pnc_chat_messages"] = []
@@ -384,58 +382,73 @@ def render_pnc_chat(st, rows, news_articles, ask_fn=None):
 
 
 def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=()):
+    """Dommages page on the shared template: compact header, critical alerts, comparison first, then tabs."""
     from pnc_data import current_pnc_rows
     all_rows = list(published_rows)
     period, published_rows = current_pnc_rows(all_rows)
-    st.markdown(
-        vigie_header("Assurance de dommages · Canada", "Vigie de l'industrie",
-                     "IFC · AV · TD · DFY — résultats et actualités"),
-        unsafe_allow_html=True,
-    )
     coverage = pnc_sources([(company, name) for company, name, _ in COMPANIES], published_rows, all_rows, period)
     sections = [SidebarSection("Assureurs de dommages", f"{sum(row.level == 'ok' for row in coverage)} / {len(COMPANIES)}",
                                f"Période de référence : {period}" if period else None, coverage)]
+    status_rows = list(coverage)
     if acquisition is not None:
         attempts, audit = acquisition
         steps = pnc_acquisition_rows([company for company, _name, _scope in COMPANIES],
                                      {row["company_id"]: row for row in attempts}, audit)
         sections.append(SidebarSection("Acquisition", None, None, steps))
+        status_rows += steps
     if news is not None:
         news_articles, news_counts, news_audit = news[:3]
         news_status = pnc_news_rows([company for company, _name, _scope in COMPANIES],
                                     {row["company_id"]: row for row in news_counts}, news_audit, datetime.now(UTC))
         sections.append(SidebarSection("Actualités officielles", f"{news_audit['sources_succeeded']} / {len(COMPANIES)}" if news_audit else None,
                                        None, news_status))
-    render_sidebar(st, sections, alert_rows(operations_alerts))
-    st.caption("Intact Financial · Aviva Canada · TD Insurance · Definity Financial")
+        status_rows += news_status
+    alerts = alert_rows(operations_alerts)
+    render_sidebar(st, sections, alerts)
+
+    # First screen: one-line header, critical alerts, then the four issuers side by side.
+    level, status_text = status_summary(status_rows, alerts)
+    st.markdown(compact_header_html("Assurance de dommages", period, level, status_text), unsafe_allow_html=True)
+    render_critical_alerts(st, alerts)
     if not published_rows:
         st.info("Les données P&C sont en cours de validation. Aucun KPI n’est encore publié dans cette vue.")
-    else:
+    elif len({row["period_end"] for row in published_rows}) > 1:
+        closes = [(name, sorted({str(row["period_end"]) for row in published_rows if row["company_id"] == company}))
+                  for company, name, _ in COMPANIES]
+        details = "; ".join(f"{name} : {', '.join(dates)}" for name, dates in closes if dates)
+        st.warning(f"Attention : les périodes de clôture diffèrent ({details}). "
+                   "Les trimestres fiscaux et civils ne couvrent pas les mêmes dates.")
+    st.markdown(pnc_comparison_html(period, published_rows, all_rows), unsafe_allow_html=True)
+    if published_rows and not any(row["company_id"] == "AV" for row in published_rows):
+        _aviva_notice(st, half_years, "pnc-aviva-hy26-source")
+    if period:
         st.caption(f"Période de référence : {period}. Les dates de clôture peuvent différer selon l’assureur.")
-        if len({row["period_end"] for row in published_rows}) > 1:
-            closes = [(name, sorted({str(row["period_end"]) for row in published_rows
-                                     if row["company_id"] == company}))
-                      for company, name, _ in COMPANIES]
-            details = "; ".join(f"{name} : {', '.join(dates)}" for name, dates in closes if dates)
-            st.warning(f"Attention : les périodes de clôture diffèrent ({details}). "
-                       "Les trimestres fiscaux et civils ne couvrent pas les mêmes dates.")
-    summary_tab, company_tab = st.tabs(["Synthèse", "Par compagnie"])
-    with summary_tab:
-        st.markdown("<p class='section-eyebrow'>Comparatif en un coup d'œil</p>", unsafe_allow_html=True)
-        st.subheader("Résultats des quatre compagnies")
-        st.caption("Une variation annuelle n’est affichée que si le même trimestre de l’année précédente "
-                   "existe pour le même assureur et le même calendrier.")
-        st.markdown(pnc_comparison_html(period, published_rows, all_rows), unsafe_allow_html=True)
-        if published_rows and not any(row["company_id"] == "AV" for row in published_rows):
-            _aviva_notice(st, half_years, "pnc-aviva-hy26-source")
-        st.caption("Le résultat net opérationnel est une mesure non-IFRS propre à chaque assureur; ses ajustements peuvent différer. Vérifiez le rapport officiel avant une comparaison directe.")
+    st.caption("N/A : aucune valeur validée publiée. Une variation annuelle n’est affichée que si le même trimestre de l’année "
+               "précédente existe pour le même assureur et le même calendrier. Le résultat net opérationnel est une mesure "
+               "non-IFRS propre à chaque assureur; vérifiez le rapport officiel avant une comparaison directe.")
+    st.markdown(
+        "<details class='vigie-details'><summary>Périmètres et périodes</summary>"
+        "<p>Les résultats consolidés d’Intact et de Definity ne représentent pas le même périmètre que les segments "
+        "Aviva Canada et TD Insurance.</p>"
+        "<p>Les résultats semestriels, les cumuls annuels et les rendements sur douze mois seront distingués des résultats "
+        "du trimestre.</p>"
+        "<p>Les pertes catastrophiques ne sont pas affichées : seul TD en publie le montant trimestriel dans son rapport; "
+        "Intact et Definity n’en donnent que des estimations préliminaires, dans des communiqués visibles dans les "
+        "actualités. Le rendement des capitaux propres opérationnel n’est pas affiché non plus : il est calculé sur douze "
+        "mois glissants, pas sur le trimestre.</p></details>",
+        unsafe_allow_html=True,
+    )
+
+    history_tab, company_tab, news_tab, chat_tab, status_tab = st.tabs(
+        ["Historique", "Par compagnie", "Actualités", "Questionner la Vigie", "État des sources"])
+    with history_tab:
+        render_pnc_history(st, all_rows)
+    with company_tab:
+        st.caption("Consultez tous les indicateurs, la provenance, l’historique validé et les communiqués pour chaque assureur.")
         for company, name, _ in COMPANIES:
             sources = sorted({row["source_url"] for row in published_rows if row["company_id"] == company})
             for index, url in enumerate(sources):
                 st.link_button(f"Rapport officiel — {name}", url, key=f"pnc-source-{company}-{index}")
-        render_pnc_history(st, all_rows)
-    with company_tab:
-        st.caption("Consultez tous les indicateurs, la provenance, l’historique validé et les communiqués pour chaque assureur.")
         panels = st.tabs([company for company, _name, _scope in COMPANIES])
         for (company, name, scope), panel in zip(COMPANIES, panels):
             with panel:
@@ -446,11 +459,12 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
                     news[3] if news is not None and len(news) > 3 else (),
                     half_years if company == "AV" else (),
                 )
-    st.caption("N/A signifie ici qu’aucune valeur validée n’a été publiée, et non que l’assureur n’a pas communiqué de résultat.")
-    st.subheader("Périmètres et périodes")
-    st.write("Les résultats consolidés d’Intact et de Definity ne représentent pas le même périmètre que les segments Aviva Canada et TD Insurance.")
-    st.write("Les résultats semestriels, les cumuls annuels et les rendements sur douze mois seront distingués des résultats du trimestre.")
-    st.write("Les pertes catastrophiques ne sont pas affichées : seul TD en publie le montant trimestriel dans son rapport; "
-             "Intact et Definity n’en donnent que des estimations préliminaires, dans des communiqués visibles dans les actualités. "
-             "Le rendement des capitaux propres opérationnel n’est pas affiché non plus : il est calculé sur douze mois glissants, pas sur le trimestre.")
-    render_pnc_chat(st, all_rows, news[0] if news is not None else [])
+    with news_tab:
+        if news is not None:
+            render_pnc_news(st, news[0], editorial=news[3] if len(news) > 3 else ())
+        else:
+            st.caption("Les actualités P&C sont temporairement indisponibles.")
+    with chat_tab:
+        render_pnc_chat(st, all_rows, news[0] if news is not None else [])
+    with status_tab:
+        render_source_status(st, sections, alerts)
