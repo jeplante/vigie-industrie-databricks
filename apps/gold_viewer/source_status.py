@@ -188,7 +188,7 @@ def pnc_acquisition_rows(
     rows = []
     if audit:
         stamp = format_time(audit.get("observed_at"))
-        text = f"{stamp} UTC · {audit.get('candidate_count', 0)} candidats · {status or 'statut inconnu'}"
+        text = f"{stamp} · {audit.get('candidate_count', 0)} candidats · {status or 'statut inconnu'}"
         level = "error" if status == "acquisition_failed" else "warn" if status == "extraction_incomplete" else "ok"
         rows.append(SourceRow("Dernier run", level, text))
     else:

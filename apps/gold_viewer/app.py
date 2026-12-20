@@ -12,7 +12,7 @@ from comparison_table import METRICS, comparison_html, expected_yoy_period, late
 from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values
 from shared_ui import compact_header_html
-from life_view import LIFE, PNC, company_cards, render_life_chat, render_life_news, universe_from_query
+from life_view import LIFE, PNC, chosen_universe, company_cards, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
                            alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts,
                            render_sidebar, render_source_status, status_summary)
@@ -101,8 +101,11 @@ def _safe(call, default):
 
 # Two universes of equal standing; each page reads only its own published tables. The last one viewed is kept
 # in the URL, so reopening the App lands on it.
-universe = st.segmented_control("Univers", [LIFE, PNC], default=universe_from_query(st.query_params),
-                                key="industry_universe", label_visibility="collapsed") or LIFE
+universe = chosen_universe(
+    st.segmented_control("Univers", [LIFE, PNC], default=universe_from_query(st.query_params),
+                         key="industry_universe", label_visibility="collapsed"),
+    st.session_state.get("last_universe") or universe_from_query(st.query_params))
+st.session_state["last_universe"] = universe
 st.query_params["univers"] = "dommages" if universe == PNC else "vie"
 if universe == PNC:
     from pnc_view import render_pnc_page

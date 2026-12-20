@@ -237,3 +237,9 @@ def test_critical_alerts_are_rendered_as_errors():
 def test_alert_rows_show_a_retried_alert_once():
     alert = {"status": "alert", "entity": "TD", "message": "2026-Q4: KPI P&C non publiés"}
     assert alert_rows([alert, dict(alert, observed_at="later")]) == [SourceRow("TD", "error", "2026-Q4: KPI P&C non publiés")]
+
+
+def test_pnc_last_run_time_is_toronto_without_a_utc_label():
+    audit = {"status": "needs_review", "candidate_count": 1, "observed_at": "2026-12-20T16:16:00+00:00", "missing_sources_json": "[]"}
+    text = by_name(pnc_acquisition_rows(["IFC"], {}, audit))["Dernier run"].text
+    assert text.startswith("2026-12-20 11:16 ·") and "UTC" not in text

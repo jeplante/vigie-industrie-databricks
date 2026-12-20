@@ -4,8 +4,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Mapping
 
-from comparison_table import METRICS, expected_yoy_period
-from display import display_number, display_percentage, display_value
+from comparison_table import METRICS, _delta
+from display import display_number, display_value
 from news_filter import filter_articles, news_facets
 
 LIFE, PNC = "Assurance vie", "Assurance de dommages"
@@ -27,20 +27,25 @@ def universe_from_query(params: Mapping[str, str]) -> str:
     return PNC if params.get("univers") == "dommages" else LIFE
 
 
+def chosen_universe(selected: str | None, previous: str | None) -> str:
+    """Clicking the selected universe again deselects it in Streamlit: stay on the previous one."""
+    return selected or previous or LIFE
+
+
 def company_cards(st: Any, rows: list[dict[str, Any]], period: str | None) -> None:
-    """One card per indicator; a delta only when the same quarter of the previous year is published."""
-    expected_period = expected_yoy_period(period)
-    for column, (selector, label, _kind) in zip(st.columns(len(METRICS)), METRICS):
+    """One card per indicator, with the same year-over-year delta as the comparison (pp for ratios), or none."""
+    for column, (selector, label, kind) in zip(st.columns(len(METRICS)), METRICS):
         metric_ids = (selector,) if isinstance(selector, str) else selector
         row = next((candidate for metric_id in metric_ids for candidate in rows if candidate.get("metric_id") == metric_id), None)
-        has_yoy = bool(row and expected_period and row.get("previous_period_id") == expected_period
-                       and row.get("change_pct") is not None)
+        delta = _delta(row, kind)[0] if row else "N/A"
         column.metric(label, display_number(row.get("current_value")) if row else "N/A",
-                      display_percentage(row.get("change_pct")) if has_yoy else None)
+                      None if delta == "N/A" else delta.split(" ", 1)[1])  # Streamlit draws its own arrow
 
 
 def render_life_news(st: Any, articles: list[dict[str, Any]], key_prefix: str) -> None:
     """Official releases and sector media, newest first, with the type / source / category filters."""
+    st.caption("Communiqués officiels et articles de médias sectoriels pertinents. Les articles externes apportent du "
+               "contexte et ne modifient jamais les KPI publiés.")
     articles = sorted(articles, key=lambda article: str(article.get("published_at") or ""), reverse=True)
     if not articles:
         st.caption("Aucune actualité pertinente n’est encore disponible.")

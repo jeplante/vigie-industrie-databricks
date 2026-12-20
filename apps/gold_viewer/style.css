@@ -39,7 +39,7 @@ h2,h3 { color: #123b4a; letter-spacing: -.02em; }
 [data-testid="stCaptionContainer"] { color: #5f6f7d; }
 [data-testid="stLinkButton"] a { background: white; color: #146c7e; border: 1px solid #d7e0e5; border-radius: .55rem; font-weight: 700; }
 a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; outline-offset: 3px; }
-@media(max-width:620px) { .stMainBlockContainer { padding: 1rem; } }
+@media(max-width:620px) { .stMainBlockContainer { padding: 3.4rem 1rem 1rem; } }
 /* 2026-12-20: one column per company; indicator labels stay visible when the table scrolls on a phone. */
 .comparison-columns thead th { border-top: 4px solid var(--company-colour, #d7e0e5); text-align: center; }
 .comparison-columns thead th.comparison-corner { border-top-color: transparent; }
