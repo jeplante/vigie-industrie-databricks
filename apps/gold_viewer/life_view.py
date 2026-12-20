@@ -1,0 +1,109 @@
+"""Life page blocks moved out of app.py for the 2026-12-20 redesign: universe memory, cards, news, chat."""
+from __future__ import annotations
+
+import logging
+from typing import Any, Callable, Mapping
+
+from comparison_table import METRICS, expected_yoy_period
+from display import display_number, display_percentage, display_value
+from news_filter import filter_articles, news_facets
+
+LIFE, PNC = "Assurance vie", "Assurance de dommages"
+NEWS_SOURCE_LABELS = {
+    "insurance_journal": "Insurance Journal",
+    "insurance_canada": "Insurance-Canada.ca",
+    "naifa_advisor_today": "Advisor Today (NAIFA)",
+    "artemis": "Artemis",
+}
+CHAT_EXAMPLES = (
+    "Compare les bénéfices de base des quatre assureurs pour T2 2026",
+    "Quel est le résultat net de iA?",
+    "Compare les ratios LICAT au dernier trimestre",
+)
+
+
+def universe_from_query(params: Mapping[str, str]) -> str:
+    """The universe of the last visit, kept in the URL (?univers=dommages); life otherwise."""
+    return PNC if params.get("univers") == "dommages" else LIFE
+
+
+def company_cards(st: Any, rows: list[dict[str, Any]], period: str | None) -> None:
+    """One card per indicator; a delta only when the same quarter of the previous year is published."""
+    expected_period = expected_yoy_period(period)
+    for column, (selector, label, _kind) in zip(st.columns(len(METRICS)), METRICS):
+        metric_ids = (selector,) if isinstance(selector, str) else selector
+        row = next((candidate for metric_id in metric_ids for candidate in rows if candidate.get("metric_id") == metric_id), None)
+        has_yoy = bool(row and expected_period and row.get("previous_period_id") == expected_period
+                       and row.get("change_pct") is not None)
+        column.metric(label, display_number(row.get("current_value")) if row else "N/A",
+                      display_percentage(row.get("change_pct")) if has_yoy else None)
+
+
+def render_life_news(st: Any, articles: list[dict[str, Any]], key_prefix: str) -> None:
+    """Official releases and sector media, newest first, with the type / source / category filters."""
+    articles = sorted(articles, key=lambda article: str(article.get("published_at") or ""), reverse=True)
+    if not articles:
+        st.caption("Aucune actualité pertinente n’est encore disponible.")
+        return
+    kind_options, source_options, category_options = news_facets(articles, NEWS_SOURCE_LABELS)
+    kind_column, source_column, category_column = st.columns(3)
+    chosen_kinds = kind_column.multiselect("Type", kind_options, key=f"news-kind-{key_prefix}")
+    chosen_sources = source_column.multiselect("Source", source_options, key=f"news-source-{key_prefix}")
+    chosen_categories = category_column.multiselect("Catégorie", category_options, key=f"news-category-{key_prefix}")
+    articles = filter_articles(articles, NEWS_SOURCE_LABELS, chosen_kinds, chosen_sources, chosen_categories)
+    if not articles:
+        st.caption("Aucune actualité ne correspond aux filtres choisis.")
+    for article in articles[:20]:
+        source = NEWS_SOURCE_LABELS.get(article["source"], article["source"])
+        metadata = [source, article["news_kind"]]
+        metadata.extend(article.get("categories") or [])
+        metadata.append(display_value(article["published_at"], "Date non fournie"))
+        st.markdown(f"**{article['title']}**  \n{' · '.join(metadata)}")
+        if article["summary"]:
+            st.write(article["summary"])
+        st.link_button("Consulter la source ↗", article["source_url"],
+                       key=f"news-{key_prefix}-{article['news_kind']}-{article['article_id']}")
+
+
+def render_life_chat(st: Any, context_builder: Callable[[], dict[str, Any]], ask_fn: Callable,
+                     deterministic_fn: Callable, fallback_fn: Callable) -> None:
+    """Questionner la Vigie (life): unchanged behaviour, now inside its own tab."""
+    st.caption("Les réponses sont limitées aux KPI publiés et aux documents officiels cités. Ce n'est pas un conseil financier.")
+    selected_example = None
+    for column, example in zip(st.columns(3), CHAT_EXAMPLES):
+        if column.button(example, width="stretch"):
+            selected_example = example
+    if "chat_messages" not in st.session_state:
+        st.session_state.chat_messages = []
+    for message in st.session_state.chat_messages:
+        with st.chat_message(message["role"]):
+            st.write(message["content"])
+    question = selected_example or st.chat_input("Ex. Compare les bénéfices de base des quatre assureurs.")
+    if not question:
+        return
+    st.session_state.chat_messages.append({"role": "user", "content": question})
+    with st.chat_message("user"):
+        st.write(question)
+    context = context_builder()
+    with st.chat_message("assistant"):
+        with st.spinner("Analyse des données publiées..."):
+            try:
+                answer = deterministic_fn(question, context) or ask_fn(
+                    question, context, st.session_state.chat_messages[:-1], reasoning_effort="low")
+                st.write(answer["answer"])
+                used_kpis = [f"{row.get('company_id')} {row.get('metric_id')} {row.get('period_id')}" for row in answer.get("used_kpis") or []]
+                if used_kpis:
+                    st.caption("KPI utilisés : " + "; ".join(used_kpis))
+                for index, citation in enumerate(answer.get("citations") or []):
+                    st.link_button(citation.get("label", "Source officielle ↗"), citation["url"], key=f"chat-{index}-{citation['url']}")
+                if answer.get("caveat"):
+                    st.caption(answer["caveat"])
+                st.session_state.chat_messages.append({"role": "assistant", "content": answer["answer"]})
+            except Exception:
+                logging.getLogger(__name__).exception("Chat query failed")
+                answer = fallback_fn(context)
+                st.warning(answer["answer"])
+                st.caption(answer["caveat"])
+                for index, citation in enumerate(answer.get("citations") or []):
+                    st.link_button(citation.get("label", "Source officielle ↗"), citation["url"], key=f"chat-fallback-{index}-{citation['url']}")
+                st.session_state.chat_messages.append({"role": "assistant", "content": answer["answer"]})

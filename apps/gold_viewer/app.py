@@ -11,23 +11,18 @@ from chat_service import ask, compact_context, deterministic_answer, fallback_an
 from comparison_table import METRICS, comparison_html, expected_yoy_period, latest_quarter_period, rows_for_period
 from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values
-from shared_ui import vigie_header
-from news_filter import filter_articles, news_facets
+from shared_ui import compact_header_html
+from life_view import LIFE, PNC, company_cards, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
-                           alert_rows, audit_freshness_row, finance_sources, news_sources, render_sidebar)
+                           alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts,
+                           render_sidebar, render_source_status, status_summary)
 from pnc_data import fetch_pnc_acquisition, fetch_pnc_half_years, fetch_pnc_news, fetch_pnc_published
 from gold_data import GoldConfig, connect_to_warehouse, fetch_comparison_all, fetch_recent_history_all, fetch_editorial_news_all, fetch_latest_finance_provenance_all, fetch_news_all, fetch_finance_document_periods, fetch_finance_provenance, fetch_latest_finance_attempts, fetch_latest_finance_audit, fetch_latest_finance_provenance, fetch_latest_operations_alerts, fetch_metric_history, fetch_official_news_audit, fetch_official_news_counts
 
 SOURCE_COMPANIES = ("MFC", "SLF", "GWO", "IAG")
 ADDITIVE_METRICS = {"core_earnings", "net_income", "new_business_value", "ape_sales"}
-NEWS_SOURCE_LABELS = {
-    "insurance_journal": "Insurance Journal",
-    "insurance_canada": "Insurance-Canada.ca",
-    "naifa_advisor_today": "Advisor Today (NAIFA)",
-    "artemis": "Artemis",
-}
 
-st.set_page_config(page_title="Vigie de l'industrie", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Vigie de l'industrie", page_icon="📊", layout="wide", initial_sidebar_state="collapsed")
 st.markdown(f"<style>{Path(__file__).with_name('style.css').read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 # Published data changes once or twice a day (Finance at 06:15, news every 6 hours), while every cache miss
@@ -104,9 +99,12 @@ def _safe(call, default):
         return default
 
 
-# Two universes of equal standing; each page reads only its own published tables.
-universe = st.radio("Univers", ["Assurance vie", "Assurance de dommages"], horizontal=True, key="industry_universe")
-if universe == "Assurance de dommages":
+# Two universes of equal standing; each page reads only its own published tables. The last one viewed is kept
+# in the URL, so reopening the App lands on it.
+universe = st.segmented_control("Univers", [LIFE, PNC], default=universe_from_query(st.query_params),
+                                key="industry_universe", label_visibility="collapsed") or LIFE
+st.query_params["univers"] = "dommages" if universe == PNC else "vie"
+if universe == PNC:
     from pnc_view import render_pnc_page
     try:
         pnc_config = GoldConfig.from_environment()
@@ -121,7 +119,6 @@ if universe == "Assurance de dommages":
                     _safe(lambda: pnc_half_years(pnc_config.catalog, pnc_config.schema), []))
     st.stop()
 
-st.markdown(vigie_header("Assurance de personnes · Canada", "Vigie de l'industrie", "MFC · SLF · GWO · IAG — résultats et actualités"), unsafe_allow_html=True)
 try:
     config = GoldConfig.from_environment()
     available_companies = companies(config)
@@ -153,25 +150,25 @@ if finance_audit and finance_audit.get("quality_status") != "current":
 finance_rows += finance_sources(SOURCE_COMPANIES, latest_documents, attempts, current_period)
 news_rows = [row for row in (audit_freshness_row("Actualités", news_audit, now, NEWS_WARN_HOURS, NEWS_ERROR_HOURS),) if row]
 news_rows += news_sources(SOURCE_COMPANIES, news_counts, news_audit)
-render_sidebar(
-    st,
-    [
-        SidebarSection("Finance", f"{finance_audit['sources_succeeded']} / 4" if finance_audit else None,
-                       f"Vérifié : {finance_audit['observed_at']}" if finance_audit else None, finance_rows),
-        SidebarSection("Actualités officielles", f"{news_audit['sources_succeeded']} / 4" if news_audit else None, None, news_rows),
-    ],
-    alert_rows(operations_alerts),
-)
+sections = [
+    SidebarSection("Finance", f"{finance_audit['sources_succeeded']} / 4" if finance_audit else None,
+                   f"Vérifié : {format_time(finance_audit['observed_at'])}" if finance_audit else None, finance_rows),
+    SidebarSection("Actualités officielles", f"{news_audit['sources_succeeded']} / 4" if news_audit else None, None, news_rows),
+]
+alerts = alert_rows(operations_alerts)
+render_sidebar(st, sections, alerts)
 
-summary_tab, company_tab = st.tabs(["Synthèse", "Par compagnie"])
-with summary_tab:
-    st.markdown("<p class='section-eyebrow'>Comparatif en un coup d'œil</p>", unsafe_allow_html=True)
-    st.subheader("Résultats des quatre compagnies")
-    st.caption(f"Trimestre affiché : {display_value(current_period, 'indisponible')}. Aucun trimestre antérieur n’est utilisé comme substitut.")
-    st.caption("Les KPI absents sont indiqués N/A. Une variation est affichée uniquement si le même trimestre de l’année précédente est disponible.")
-    st.markdown(comparison_html(current_rows), unsafe_allow_html=True)
-    st.markdown("<p class='section-eyebrow'>Comparaison multi-assureurs</p>", unsafe_allow_html=True)
-    st.subheader("Évolution historique")
+# First screen: one-line header, critical alerts, then the four competitors side by side.
+level, status_text = status_summary(finance_rows + news_rows, alerts)
+st.markdown(compact_header_html(LIFE, current_period, level, status_text), unsafe_allow_html=True)
+render_critical_alerts(st, alerts)
+st.markdown(comparison_html(current_rows), unsafe_allow_html=True)
+st.caption(f"Trimestre affiché : {display_value(current_period, 'indisponible')}, sans substitut d’un trimestre antérieur. "
+           "N/A : aucune valeur validée. Une variation n’est affichée que si le même trimestre de l’année précédente est disponible.")
+
+history_tab, company_tab, news_tab, chat_tab, status_tab = st.tabs(
+    ["Historique", "Par compagnie", "Actualités", "Questionner la Vigie", "État des sources"])
+with history_tab:
     if metrics:
         left, right = st.columns([2, 1])
         default_metric = "core_earnings" if "core_earnings" in metrics else metrics[0]
@@ -204,7 +201,7 @@ with summary_tab:
                 observed = {(row.company_id, row.period_id) for row in frame.itertuples() if pd.notna(row.display_value)}
                 pending = documented - observed
                 st.caption(f"Ruptures : {len(pending)} période(s) avec rapport officiel mais KPI en attente de validation; les autres absences correspondent à une source non collectée ou non publiée.")
-                st.vega_lite_chart(history_spec(frame.to_dict("records")), use_container_width=True)
+                st.vega_lite_chart(history_spec(frame.to_dict("records")), width="stretch")
                 st.caption("Survolez un point pour voir son rapport officiel; cliquez sur un point lorsqu’un lien est disponible.")
                 source_company = st.selectbox("Rapport source du graphique", selected_companies, key="history_source_company")
                 source_period = frame.loc[frame["company_id"] == source_company, "period_id"].max()
@@ -228,20 +225,9 @@ with company_tab:
                 st.info(f"Aucun indicateur validé pour {display_value(current_period)}; les KPI sont indiqués N/A.")
             document = latest_documents.get(company)
             if document:
-                st.caption(f"Période : {document['reporting_period']} · Vérifié le {document['fetched_at']}")
+                st.caption(f"Période : {document['reporting_period']} · Vérifié le {format_time(document['fetched_at'])}")
                 st.link_button("Consulter le rapport officiel ↗", document["source_url"], key=f"report-{company}")
-            headline = next((row for row in rows if row.get("metric_id") == "core_earnings"), None)
-            solvency = next((row for row in rows if row.get("metric_id") in {"licat_ratio", "solvency_ratio"}), None)
-            narrative = []
-            if headline:
-                expected_period = expected_yoy_period(headline.get("current_period_id"))
-                has_yoy = headline.get("previous_period_id") == expected_period and headline.get("change_pct") is not None
-                variation = display_percentage(headline.get("change_pct")) if has_yoy else "variation annuelle N/A"
-                narrative.append(f"Résultat des activités de base : {display_number(headline.get('current_value'))} ({variation}).")
-            if solvency:
-                narrative.append(f"Solvabilité : {display_number(solvency.get('current_value'))} %.")
-            if narrative:
-                st.info(" ".join(narrative))
+            company_cards(st, rows, current_period)
             table = []
             for selector, label, _ in METRICS:
                 metric_ids = (selector,) if isinstance(selector, str) else selector
@@ -256,89 +242,35 @@ with company_tab:
                     "Comparaison": f"vs {expected_period}" if expected_period else "N/A",
                 })
             st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
-            st.markdown("#### Actualités")
-            st.caption("Communiqués officiels et articles de médias sectoriels pertinents. Les articles externes apportent du contexte et ne modifient jamais les KPI publiés.")
             try: official_articles = company_news(config, company)
             except Exception: official_articles = []
             try: editorial_articles = company_editorial_news(config, company)
             except Exception: editorial_articles = []
-            articles = [dict(article, news_kind="Source officielle") for article in official_articles]
-            articles.extend(dict(article, news_kind="Média sectoriel") for article in editorial_articles)
-            articles.sort(key=lambda article: str(article.get("published_at") or ""), reverse=True)
-            if not articles:
-                st.caption("Aucune actualité pertinente n’est encore disponible pour cet assureur.")
-            if articles:
-                kind_options, source_options, category_options = news_facets(articles, NEWS_SOURCE_LABELS)
-                kind_column, source_column, category_column = st.columns(3)
-                chosen_kinds = kind_column.multiselect("Type", kind_options, key=f"news-kind-{company}")
-                chosen_sources = source_column.multiselect("Source", source_options, key=f"news-source-{company}")
-                chosen_categories = category_column.multiselect("Catégorie", category_options, key=f"news-category-{company}")
-                articles = filter_articles(articles, NEWS_SOURCE_LABELS, chosen_kinds, chosen_sources, chosen_categories)
-                if not articles:
-                    st.caption("Aucune actualité ne correspond aux filtres choisis.")
-            for article in articles[:20]:
-                source = NEWS_SOURCE_LABELS.get(article["source"], article["source"])
-                metadata = [source, article["news_kind"]]
-                metadata.extend(article.get("categories") or [])
-                metadata.append(display_value(article["published_at"], "Date non fournie"))
-                st.markdown(f"**{article['title']}**  \n{' · '.join(metadata)}")
-                if article["summary"]: st.write(article["summary"])
-                st.link_button("Consulter la source ↗", article["source_url"], key=f"news-{company}-{article['news_kind']}-{article['article_id']}")
-st.caption("Données issues de sources publiques. Vérifiez toujours les documents officiels avant une décision financière.")
+            st.markdown("#### Actualités")
+            render_life_news(st, [dict(a, news_kind="Source officielle") for a in official_articles]
+                             + [dict(a, news_kind="Média sectoriel") for a in editorial_articles], company)
 
-st.divider()
-st.markdown("<p class='section-eyebrow'>Assistant fondé sur les données publiées</p>", unsafe_allow_html=True)
-st.subheader("Questionner la Vigie")
-st.caption("Les réponses sont limitées aux KPI publiés et aux documents officiels cités. Ce n'est pas un conseil financier.")
-examples = (
-    "Compare les bénéfices de base des quatre assureurs pour T2 2026",
-    "Quel est le résultat net de iA?",
-    "Compare les ratios LICAT au dernier trimestre",
-)
-example_columns = st.columns(3)
-selected_example = None
-for column, example in zip(example_columns, examples):
-    if column.button(example, use_container_width=True):
-        selected_example = example
-if "chat_messages" not in st.session_state:
-    st.session_state.chat_messages = []
-for message in st.session_state.chat_messages:
-    with st.chat_message(message["role"]):
-        st.write(message["content"])
-question = selected_example or st.chat_input("Ex. Compare les bénéfices de base des quatre assureurs.")
-if question:
-    st.session_state.chat_messages.append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.write(question)
-    chat_news = []
+with news_tab:
+    articles = []
     for company in available_companies:
-        try:
-            chat_news.extend(company_news(config, company))
-        except Exception:
-            continue
-    context = compact_context(
-        [row for rows in current_rows.values() for row in rows], chat_news,
-        [document for document in latest_documents.values() if document],
-        _safe(lambda: chat_history(config), []),  # read only when a question is asked
-    )
-    with st.chat_message("assistant"):
-        with st.spinner("Analyse des données publiées..."):
-            try:
-                answer = deterministic_answer(question, context) or ask(question, context, st.session_state.chat_messages[:-1], reasoning_effort="low")
-                st.write(answer["answer"])
-                used_kpis = [f"{row.get('company_id')} {row.get('metric_id')} {row.get('period_id')}" for row in answer.get("used_kpis") or []]
-                if used_kpis:
-                    st.caption("KPI utilisés : " + "; ".join(used_kpis))
-                for index, citation in enumerate(answer.get("citations") or []):
-                    st.link_button(citation.get("label", "Source officielle ↗"), citation["url"], key=f"chat-{index}-{citation['url']}")
-                if answer.get("caveat"):
-                    st.caption(answer["caveat"])
-                st.session_state.chat_messages.append({"role": "assistant", "content": answer["answer"]})
-            except Exception:
-                logging.getLogger(__name__).exception("Chat query failed")
-                answer = fallback_answer(context)
-                st.warning(answer["answer"])
-                st.caption(answer["caveat"])
-                for index, citation in enumerate(answer.get("citations") or []):
-                    st.link_button(citation.get("label", "Source officielle ↗"), citation["url"], key=f"chat-fallback-{index}-{citation['url']}")
-                st.session_state.chat_messages.append({"role": "assistant", "content": answer["answer"]})
+        articles += [dict(a, news_kind="Source officielle") for a in _safe(lambda: company_news(config, company), [])]
+        articles += [dict(a, news_kind="Média sectoriel") for a in _safe(lambda: company_editorial_news(config, company), [])]
+    unique = {(article["news_kind"], article["article_id"]): article for article in articles}
+    render_life_news(st, list(unique.values()), "all")
+
+with chat_tab:
+    def _chat_context():
+        chat_news = []
+        for company in available_companies:
+            chat_news.extend(_safe(lambda: company_news(config, company), []))
+        return compact_context(
+            [row for rows in current_rows.values() for row in rows], chat_news,
+            [document for document in latest_documents.values() if document],
+            _safe(lambda: chat_history(config), []),  # read only when a question is asked
+        )
+    render_life_chat(st, _chat_context, ask, deterministic_answer, fallback_answer)
+
+with status_tab:
+    render_source_status(st, sections, alerts)
+
+st.caption("Données issues de sources publiques. Vérifiez toujours les documents officiels avant une décision financière.")
