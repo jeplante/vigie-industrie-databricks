@@ -28,7 +28,7 @@ def test_finance_flags_the_failing_source_with_its_reason_and_the_last_good_peri
          "SLF": {"acquisition_status": "failed", "error_code": "http_503"},
          "IAG": {"acquisition_status": "fetched"}},
         "2026-Q2"))
-    assert rows["MFC"].level == "ok" and "à jour" in rows["MFC"].text and "2026-10-07 10:16" in rows["MFC"].text
+    assert rows["MFC"].level == "ok" and "à jour" in rows["MFC"].text and "2026-10-07 06:16" in rows["MFC"].text
     assert rows["SLF"].level == "error" and "http_503" in rows["SLF"].text and "2026-Q1" in rows["SLF"].text
     assert rows["GWO"].level == "error" and "Aucun document" in rows["GWO"].text
     assert rows["IAG"].level == "ok"
@@ -43,7 +43,7 @@ def test_news_lists_counts_and_flags_a_company_without_articles_and_partial_runs
     counts = {"MFC": {"n": 1, "last_fetch": "2026-09-06T20:26:46+00:00"},
               "SLF": {"n": 6, "last_fetch": "2026-10-07 13:06:31+00:00"}}
     rows = by_name(news_sources(["MFC", "SLF", "IAG"], counts, {"sources_succeeded": 3}))
-    assert rows["MFC"].text.startswith("1 article ·") and "2026-09-06 20:26" in rows["MFC"].text
+    assert rows["MFC"].text.startswith("1 article ·") and "2026-09-06 16:26" in rows["MFC"].text
     assert rows["SLF"].text.startswith("6 articles ·")
     assert rows["IAG"].level == "warn" and "Aucun article" in rows["IAG"].text
     assert rows["Dernier run"].level == "warn" and "3/4" in rows["Dernier run"].text
@@ -65,7 +65,7 @@ def test_alerts_html_and_helpers_are_safe_and_explicit():
     html = source_list_html(rows)
     assert "&lt;STOPPED&gt;" in html and "Problème" in html and "<STOPPED>" not in html
     assert source_list_html([]) == "" and worst_level([]) == "ok"
-    assert format_time(None) == "—" and format_time("2026-10-07T10:16:36.5+00:00") == "2026-10-07 10:16"
+    assert format_time(None) == "—" and format_time("2026-10-07T10:16:36.5+00:00") == "2026-10-07 06:16"
 
 
 COMPANIES = [("IFC", "Intact Financial"), ("AV", "Aviva Canada"), ("TD", "TD Insurance"), ("DFY", "Definity Financial")]
@@ -105,11 +105,10 @@ def test_one_sidebar_layout_serves_both_universes():
     render_sidebar(pnc_ui, [SidebarSection("Assureurs de dommages", "3 / 4", None, [SourceRow("AV", "na", "b")])],
                    [SourceRow("vigie-gold-viewer", "error", "App=UNAVAILABLE")])
     kinds = lambda fake: [call[0] for call in fake.calls]
-    assert kinds(life) == ["caption", "metric", "caption", "markdown", "caption", "success"]
+    assert kinds(life) == ["caption", "metric", "caption", "markdown"]          # no alert, no alert block
     assert kinds(pnc_ui) == ["caption", "metric", "markdown", "caption", "markdown"]
     assert life.calls[0] == ("caption", "État des sources") and pnc_ui.calls[0] == ("caption", "État des sources")
-    assert ("success", "Aucune alerte d'exploitation.") in life.calls
-    assert "N/A" in pnc_ui.calls[2][1] and "App=UNAVAILABLE" in pnc_ui.calls[4][1]
+    assert "N/A" in pnc_ui.calls[2][1] and "vigie-gold-viewer" in pnc_ui.calls[4][1]
 
 
 def test_pnc_acquisition_separates_failures_known_gaps_and_incomplete_runs():
@@ -175,3 +174,72 @@ def test_audit_read_falls_back_when_the_per_source_column_does_not_exist_yet():
     connection = Connection()
     assert fetch_official_news_audit(connection, GoldConfig("workspace", "vigie", "gold_observations")) == {"run_id": "r1"}
     assert len(connection.statements) == 2 and "per_source_json" in connection.statements[0] and "per_source_json" not in connection.statements[1]
+
+
+# --- 2026-12-20 redesign: compact status, readable Toronto times, alerts kept visible ---------------
+from source_status import render_critical_alerts, render_source_status, status_summary  # noqa: E402
+
+
+class Recorder:
+    """Minimal Streamlit stand-in: keeps what a page would show, in order."""
+    def __init__(self):
+        self.text, self.errors = "", []
+        self.sidebar = nullcontext()
+
+    def markdown(self, body, **kwargs):
+        self.text += body
+
+    def caption(self, body):
+        self.text += body
+
+    def metric(self, label, value, *args, **kwargs):
+        self.text += f"{label} {value}"
+
+    def error(self, body):
+        self.errors.append(body)
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
+
+
+def test_format_time_is_toronto_minute_precision():
+    assert format_time("2026-12-20 11:16:03.463908+00:00") == "2026-12-20 06:16"
+    assert format_time(datetime(2026, 7, 1, 12, 0)) == "2026-07-01 08:00"   # naive means UTC; summer time
+    assert format_time(None) == "—"
+    assert format_time("pas une date") == "pas une date"
+
+
+def test_status_summary_puts_critical_alerts_first():
+    ok = [SourceRow("MFC", "ok", "")]
+    assert status_summary(ok, []) == ("ok", "Données à jour")
+    assert status_summary(ok + [SourceRow("SLF", "warn", "x")], []) == ("warn", "1 source(s) à vérifier")
+    assert status_summary(ok, [SourceRow("TD", "error", "KPI non publiés")]) == ("error", "1 alerte(s) critique(s)")
+
+
+def test_compact_sidebar_has_no_sentences_and_full_status_has_them():
+    rows = [SourceRow("MFC", "ok", "2026-Q3 · à jour · collecté 2026-12-20 11:16")]
+    compact, full = Recorder(), Recorder()
+    render_sidebar(compact, [SidebarSection("Finance", "4 / 4", None, rows)], [])
+    render_source_status(full, [SidebarSection("Finance", "4 / 4", None, rows)], [])
+    assert "collecté" not in compact.text and "MFC" in compact.text
+    assert "collecté" in full.text
+
+
+def test_critical_alerts_are_rendered_as_errors():
+    view = Recorder()
+    render_critical_alerts(view, [SourceRow("TD", "error", "2026-Q4: KPI P&C non publiés")])
+    assert view.errors == ["TD : 2026-Q4: KPI P&C non publiés"]
+    quiet = Recorder()
+    render_critical_alerts(quiet, [])
+    assert quiet.errors == []
+
+
+def test_alert_rows_show_a_retried_alert_once():
+    alert = {"status": "alert", "entity": "TD", "message": "2026-Q4: KPI P&C non publiés"}
+    assert alert_rows([alert, dict(alert, observed_at="later")]) == [SourceRow("TD", "error", "2026-Q4: KPI P&C non publiés")]
+
+
+def test_pnc_last_run_time_is_toronto_without_a_utc_label():
+    audit = {"status": "needs_review", "candidate_count": 1, "observed_at": "2026-12-20T16:16:00+00:00", "missing_sources_json": "[]"}
+    text = by_name(pnc_acquisition_rows(["IFC"], {}, audit))["Dernier run"].text
+    assert text.startswith("2026-12-20 11:16 ·") and "UTC" not in text

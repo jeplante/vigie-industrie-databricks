@@ -27,7 +27,11 @@ def main() -> None:
     app.run()
     for metric in app.selectbox(key="history_metric").options:  # each indicator reads its own history
         app.selectbox(key="history_metric").set_value(metric).run()
-    app.radio(key="industry_universe").set_value("Assurance de dommages").run()
+    exceptions = len(app.exception)
+    app = AppTest.from_file(str(APP / "app.py"), default_timeout=300)  # fresh App opened on the P&C universe
+    app.query_params["univers"] = "dommages"
+    app.run()
+    exceptions += len(app.exception)
     # the chat history is read only when a question is asked; read it here without calling the model
     import gold_data
     from snapshot import RecordingConnection
@@ -35,7 +39,7 @@ def main() -> None:
     config = gold_data.GoldConfig.from_environment()
     connection = RecordingConnection(gold_data.connect_to_warehouse(), target)
     gold_data.fetch_recent_history_all(connection, config, ("MFC", "SLF", "GWO", "IAG"))
-    print(f"recorded {len(connection.entries)} statements to {target}; exceptions during the walk: {len(app.exception)}")
+    print(f"recorded {len(connection.entries)} statements to {target}; exceptions during the walk: {exceptions}")
 
 
 if __name__ == "__main__":

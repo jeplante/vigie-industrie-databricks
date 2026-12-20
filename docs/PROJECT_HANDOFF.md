@@ -145,6 +145,11 @@ Principes :
 - la Free Edition arrete le compute de l'App en cours de journee (« workspace or account status »); `vigie-app-start`
   la redemarre a 06:30;
 - l'App coute 0,5 DBU/h tant qu'elle tourne; `vigie-app-start` la demarre avant le monitor.
+- mise en page depuis le redesign du 2026-12-20 (`docs/superpowers/specs/2026-12-20-app-redesign-design.md`) : en-tete
+  d'une ligne (univers, trimestre, voyant d'etat), alertes critiques, comparatif avec une colonne par assureur, puis
+  onglets Historique, Par compagnie, Actualites, Questionner la Vigie et Etat des sources; barre laterale fermee et
+  compacte; l'univers consulte est garde dans l'URL (`?univers=`). Aucune donnee de Desjardins (employeur du user)
+  n'entre dans la Vigie, par decision du user;
 
 ## 6. Sources
 

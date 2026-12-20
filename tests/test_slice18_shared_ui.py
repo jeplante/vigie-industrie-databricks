@@ -34,10 +34,6 @@ def test_format_value_single_convention():
     assert shared_ui.format_value(None, "billion") == "—"
 
 
-def test_vigie_header_structure():
-    html = shared_ui.vigie_header("Eyebrow", "Titre", "Sous-titre")
-    assert "vigie-header" in html and "vigie-eyebrow" in html and "<h1>Titre</h1>" in html
-
 
 # --- life universe unchanged ---------------------------------------------
 
@@ -79,9 +75,7 @@ def test_pnc_table_uses_shared_system_and_keeps_meta_columns():
     assert "comparison-wrap" in html and "comparison-table" in html
     assert "--company-colour:#1a4f8b" in html           # Intact brand colour applied
     # guardrail columns present
-    for column in ("Périmètre", "Clôture", "Calendrier"):
-        assert column in html
-    assert "Groupe consolidé" in html and "2026-03-31" in html and "Civil" in html
+    assert "Groupe consolidé · 2026-03-31 · Civil" in html   # scope, closing and calendar under the issuer
     assert "6.123 G$" in html and "91.4 %" in html       # shared formatter, both kinds
     assert "comparison-empty" in html                    # metrics without a row -> N/A
 
@@ -137,3 +131,11 @@ def test_pnc_conflicting_closes_raise():
     except ValueError:
         return
     raise AssertionError("expected conflicting closing dates to raise")
+
+
+def test_compact_header_writes_period_and_status_in_text():
+    html = shared_ui.compact_header_html("Assurance vie", "2026-Q3", "warn", "1 source(s) à vérifier")
+    assert "T3 2026" in html and "status-warn" in html and "1 source(s) à vérifier" in html
+    assert "Assurance vie" in html
+    assert "vigie-header" not in html                                   # no more big banner
+    assert "N/A" in shared_ui.compact_header_html("Assurance vie", None, "ok", "Données à jour")

@@ -7,8 +7,15 @@ from types import SimpleNamespace
 
 
 def _row_html(html, company_name):
-    """The <tr> of the shared branded table that belongs to one issuer."""
-    return next(part for part in html.split("<tr style") if f"<strong>{company_name}</strong>" in part)
+    """The cells of the shared branded table that belong to one issuer (its column since 2026-12-20)."""
+    import re
+    table = html[html.index("<table class='comparison-table"):]
+    table = table[:table.index("</table>")]
+    head = re.findall(r"<th scope='col'[^>]*>.*?</th>", table)
+    column = next(index for index, cell in enumerate(head) if f"<strong>{company_name}</strong>" in cell)
+    body = table[table.index("<tbody>"):]
+    cells = [re.findall(r"<td[^>]*>.*?</td>", row)[column - 1] for row in re.findall(r"<tr>.*?</tr>", body)]
+    return "".join(cells)
 
 
 def test_preview_displays_all_issuers_without_exposing_candidates(monkeypatch):
@@ -35,11 +42,12 @@ def test_preview_displays_all_issuers_without_exposing_candidates(monkeypatch):
             return lambda *args, **kwargs: None
     view = View()
     module.render_pnc_page(view)
-    assert view.html.count("<tr style") == 4
+    assert view.html.count("<th scope='col' style") == 4  # one column per issuer
     for name in ("Intact Financial", "Aviva Canada", "TD Insurance", "Definity Financial"):
         row = _row_html(view.html, name)
         assert row.count("comparison-empty") == 6  # every metric is N/A, none invented
-        assert row.count("comparison-meta'>N/A") == 2  # Clôture and Calendrier
+        scope = next(scope for _code, full, scope in module.COMPANIES if full == name)
+        assert f"{scope} · N/A · N/A" in view.html  # Clôture and Calendrier N/A, under the issuer's name
         assert "comparison-period" not in row and "comparison-delta" not in row
 
 
@@ -67,6 +75,10 @@ def test_preview_warns_when_fiscal_and_calendar_quarters_differ(monkeypatch):
 
         def warning(self, message):
             self.warnings.append(message)
+
+        def caption(self, message):  # since 2026-12-20 the closing-dates notice is a one-line caption
+            if "Clôtures différentes" in message:
+                self.warnings.append(message)
 
         sidebar = nullcontext()
 
@@ -284,11 +296,26 @@ def test_pnc_page_has_source_sidebar_and_summary_history_tabs(monkeypatch):
              unit="CAD_BILLION", source_url="https://example.com/td"),
     ]
     view = View()
-    module.render_pnc_page(view, rows)
-    assert view.tab_labels == [["Synthèse", "Par compagnie"], ["IFC", "AV", "TD", "DFY"]]
+    events = []
+    view.markdown = lambda html, **kwargs: (events.append(("markdown", html)), setattr(view, "html", view.html + html))
+    view.error = lambda message: events.append(("error", message))
+    original_tabs = view.tabs
+    view.tabs = lambda labels: (events.append(("tabs", list(labels))), original_tabs(labels))[1]
+    alerts = [{"status": "alert", "entity": "TD", "message": "2026-Q4: KPI P&C non publiés"}]
+    module.render_pnc_page(view, rows, alerts)
+    assert view.tab_labels == [["Historique", "Par compagnie", "Actualités", "Questionner la Vigie", "État des sources"],
+                               ["IFC", "AV", "TD", "DFY"]]
+    order = [kind if kind != "markdown" else ("table" if "comparison-columns" in body else
+                                              "header" if "vigie-bar" in body else "markdown")
+             for kind, body in events]
+    assert order.index("header") < order.index("error") < order.index("table") < order.index("tabs")
+    assert "Vigie · Assurance de dommages" in view.html and "vigie-header" not in view.html
+    assert ("error", "TD : 2026-Q4: KPI P&C non publiés") in events
     assert ("Assureurs de dommages", "2 / 4") in view.metrics
     assert "Période de référence : 2026-Q2" in view.captions
+    # the full sentences moved from the sidebar to the État des sources tab
     assert "<strong>IFC</strong><span class='source-text'>2026-Q2 · 1 KPI · clôture 2026-06-30 · Civil" in view.html
+    assert "<span class='source-state'>OK</span><strong>IFC</strong></li>" in view.html  # compact sidebar
     assert "source-na'><span class='source-state'>N/A</span><strong>AV</strong>" in view.html
     assert "source-na'><span class='source-state'>N/A</span><strong>DFY</strong>" in view.html
     assert any("Aucun indicateur validé pour 2026-Q2" in message for message in view.infos)  # AV and DFY panels
@@ -361,7 +388,7 @@ def test_pnc_sidebar_adds_an_acquisition_section_when_the_audit_is_readable(monk
     with_audit, without = View(), View()
     module.render_pnc_page(with_audit, rows, (), acquisition)
     module.render_pnc_page(without, rows, ())
-    assert "Dernier run" in with_audit.html and "lacune déclarée" in with_audit.html
+    assert "Dernier run" in with_audit.html
     assert "Dernier run" not in without.html  # no read access: the section is simply absent
 
 

@@ -30,8 +30,14 @@ def main() -> int:
     app = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
     app.run()
     life = [error.value for error in app.exception]
-    app.radio(key="industry_universe").set_value("Assurance de dommages").run()
+    # A fresh App opened on ?univers=dommages, as a reopened browser tab would be.
+    app = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
+    app.query_params["univers"] = "dommages"
+    app.run()
     pnc = [error.value for error in app.exception]
+    shown = " ".join(str(element.value) for element in app.markdown)
+    if "Vigie · Assurance de dommages" not in shown:
+        pnc.append("the P&C page was not rendered")
     print(f"life exceptions: {life}\nP&C exceptions: {pnc}")
     return 1 if life or pnc else 0
 

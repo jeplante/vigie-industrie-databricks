@@ -9,6 +9,7 @@ truths; only the rendering vocabulary is shared.
 from __future__ import annotations
 
 from html import escape
+import re
 from typing import Any
 
 # Single source of brand identity for every issuer, both universes.
@@ -54,17 +55,6 @@ def format_value(value: Any, kind: str, metric_id: str | None = None) -> str:
     if kind == "assets":
         return f"{number:,.1f} T$" if metric_id == "total_client_assets" else f"{number:,.0f} G$"
     return f"{number:.1f} %"
-
-
-def vigie_header(eyebrow: str, title: str, subtitle: str) -> str:
-    """The branded page header, parameterised per universe."""
-    return (
-        "<header class='vigie-header'>"
-        f"<p class='vigie-eyebrow'>{escape(eyebrow)}</p>"
-        f"<h1>{escape(title)}</h1>"
-        f"<p>{escape(subtitle)}</p>"
-        "</header>"
-    )
 
 
 def row_open(company_id: str) -> str:
@@ -116,3 +106,46 @@ def table_shell(header_cells: list[str], body_rows: list[str]) -> str:
 def header_cell(label: str, help_text: str | None = None) -> str:
     title = f" title='{escape(help_text)}'" if help_text else ""
     return f"<th scope='col'{title}>{escape(label)}</th>"
+
+
+def company_columns_table(
+    company_ids: list[str],
+    rows: list[tuple[str, str | None, list[str]]],
+    heading_suffix: dict[str, str] | None = None,
+    heading_note: dict[str, str] | None = None,
+) -> str:
+    """One column per company and one row per indicator, so each indicator reads across competitors.
+
+    ``rows`` holds (label, help text, already-rendered <td> cells in ``company_ids`` order).
+    """
+    suffix, notes = heading_suffix or {}, heading_note or {}
+    head = ["<th scope='col' class='comparison-corner'></th>"]
+    for company_id in company_ids:
+        ticker = suffix.get(company_id)
+        ticker_html = f"<span class='comparison-ticker'>{escape(ticker)}</span>" if ticker else ""
+        note = notes.get(company_id)
+        note_html = f"<span class='comparison-note'>{escape(note)}</span>" if note else ""
+        head.append(f"<th scope='col' style='--company-colour:{escape(brand_colour(company_id))}'>"
+                    f"<strong>{escape(brand_name(company_id))}</strong>{ticker_html}{note_html}</th>")
+    body = []
+    for label, help_text, cells in rows:
+        title = f" title='{escape(help_text)}'" if help_text else ""
+        body.append(f"<tr><th scope='row'{title}>{escape(label)}</th>{''.join(cells)}</tr>")
+    return (
+        "<div class='comparison-wrap'><table class='comparison-table comparison-columns'><thead><tr>"
+        f"{''.join(head)}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+    )
+
+
+def compact_header_html(universe: str, period: str | None, level: str, status_text: str) -> str:
+    """One-line header: universe, displayed quarter and a written status (never colour alone)."""
+    match = re.fullmatch(r"(20\d{2})-Q([1-4])", str(period or ""))
+    quarter = f"T{match.group(2)} {match.group(1)}" if match else "N/A"
+    level = level if level in {"ok", "warn", "error"} else "warn"
+    return (
+        "<header class='vigie-bar'>"
+        f"<span class='vigie-bar-title'>Vigie · {escape(universe)}</span>"
+        f"<span class='vigie-bar-period'>{escape(quarter)}</span>"
+        f"<span class='vigie-bar-status status-{level}'>{escape(status_text)}</span>"
+        "</header>"
+    )
