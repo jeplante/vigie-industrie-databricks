@@ -116,3 +116,29 @@ def table_shell(header_cells: list[str], body_rows: list[str]) -> str:
 def header_cell(label: str, help_text: str | None = None) -> str:
     title = f" title='{escape(help_text)}'" if help_text else ""
     return f"<th scope='col'{title}>{escape(label)}</th>"
+
+
+def company_columns_table(
+    company_ids: list[str],
+    rows: list[tuple[str, str | None, list[str]]],
+    heading_suffix: dict[str, str] | None = None,
+) -> str:
+    """One column per company and one row per indicator, so each indicator reads across competitors.
+
+    ``rows`` holds (label, help text, already-rendered <td> cells in ``company_ids`` order).
+    """
+    suffix = heading_suffix or {}
+    head = ["<th scope='col' class='comparison-corner'></th>"]
+    for company_id in company_ids:
+        ticker = suffix.get(company_id)
+        ticker_html = f"<span class='comparison-ticker'>{escape(ticker)}</span>" if ticker else ""
+        head.append(f"<th scope='col' style='--company-colour:{escape(brand_colour(company_id))}'>"
+                    f"<strong>{escape(brand_name(company_id))}</strong>{ticker_html}</th>")
+    body = []
+    for label, help_text, cells in rows:
+        title = f" title='{escape(help_text)}'" if help_text else ""
+        body.append(f"<tr><th scope='row'{title}>{escape(label)}</th>{''.join(cells)}</tr>")
+    return (
+        "<div class='comparison-wrap'><table class='comparison-table comparison-columns'><thead><tr>"
+        f"{''.join(head)}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+    )

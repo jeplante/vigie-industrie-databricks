@@ -13,7 +13,7 @@
 [data-testid="stSelectbox"] { background: white; border-radius: .65rem; }
 [data-testid="stDataFrame"] { border: 1px solid #d7e0e5; padding: .25rem; }
 .comparison-wrap { overflow-x: auto; border: 1px solid #d7e0e5; border-radius: .8rem; background: #fff; box-shadow: 0 10px 30px rgb(15 36 51 / 5%); }
-.comparison-table { width: 100%; min-width: 1050px; border-collapse: collapse; font-size: .88rem; }
+.comparison-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .comparison-table th, .comparison-table td { border-right: 1px solid #d7e0e5; border-bottom: 1px solid #d7e0e5; padding: .85rem .8rem; text-align: left; vertical-align: top; }
 .comparison-table thead th { color: #3b5870; background: #f9fbfc; font-size: .75rem; line-height: 1.2; font-weight: 800; }
 .comparison-table tbody tr:last-child th, .comparison-table tbody tr:last-child td { border-bottom: 0; }
@@ -44,3 +44,9 @@ h2,h3 { color: #123b4a; letter-spacing: -.02em; }
 [data-testid="stLinkButton"] a { background: white; color: #146c7e; border: 1px solid #d7e0e5; border-radius: .55rem; font-weight: 700; }
 a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; outline-offset: 3px; }
 @media(max-width:620px) { .vigie-header { padding: 1.4rem 1rem; } .stMainBlockContainer { padding: 1rem; } }
+/* 2026-12-20: one column per company; indicator labels stay visible when the table scrolls on a phone. */
+.comparison-columns thead th { border-top: 4px solid var(--company-colour, #d7e0e5); text-align: center; }
+.comparison-columns thead th.comparison-corner { border-top-color: transparent; }
+.comparison-columns tbody th { border-left: 0; position: sticky; left: 0; background: #f9fbfc; min-width: 150px; font-size: .82rem; }
+.comparison-columns td { text-align: center; }
+.comparison-columns td strong { font-size: 1.05rem; }

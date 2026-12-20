@@ -1,0 +1,251 @@
+{
+ "life_rows": {
+  "MFC": [
+   {
+    "metric_id": "core_eps",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2025-Q3",
+    "current_value": 1.09,
+    "change_pct": 0.147,
+    "direction": "up"
+   },
+   {
+    "metric_id": "core_earnings",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2025-Q3",
+    "current_value": 1.88,
+    "change_pct": -0.02,
+    "direction": "down"
+   },
+   {
+    "metric_id": "total_client_assets",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2025-Q3",
+    "current_value": 1.4,
+    "change_pct": 0.05,
+    "direction": "up"
+   }
+  ],
+  "SLF": [
+   {
+    "metric_id": "net_income",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2026-Q2",
+    "current_value": 0.785,
+    "change_pct": 0.1,
+    "direction": "up"
+   },
+   {
+    "metric_id": "licat_ratio",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2025-Q3",
+    "current_value": 142.0,
+    "change_value": -12.0,
+    "direction": "down"
+   },
+   {
+    "metric_id": "core_roe",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2025-Q3",
+    "current_value": 19.0,
+    "change_value": 0.0,
+    "direction": "flat"
+   }
+  ],
+  "GWO": [
+   {
+    "metric_id": "solvency_ratio",
+    "current_period_id": "2026-Q3",
+    "previous_period_id": "2025-Q3",
+    "current_value": 127.0,
+    "change_value": 1.0,
+    "direction": "up"
+   }
+  ],
+  "IAG": []
+ },
+ "pnc_all": [
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "IFC",
+   "metric_id": "insurance_revenue",
+   "period_id": "2026-Q3",
+   "period_end": "2026-09-30",
+   "value": 6.2
+  },
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "IFC",
+   "metric_id": "insurance_revenue",
+   "period_id": "2025-Q3",
+   "period_end": "2025-09-30",
+   "value": 5.9
+  },
+  {
+   "unit": "PERCENT",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "IFC",
+   "metric_id": "combined_ratio",
+   "period_id": "2026-Q3",
+   "period_end": "2026-09-30",
+   "value": 91.4
+  },
+  {
+   "unit": "PERCENT",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "IFC",
+   "metric_id": "combined_ratio",
+   "period_id": "2025-Q3",
+   "period_end": "2025-09-30",
+   "value": 93.0
+  },
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "fiscal",
+   "source_url": "https://example.com/x",
+   "company_id": "TD",
+   "metric_id": "net_income",
+   "period_id": "2026-Q3",
+   "period_end": "2026-07-31",
+   "value": 0.188
+  },
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "DFY",
+   "metric_id": "operating_income",
+   "period_id": "2026-Q3",
+   "period_end": "2026-09-30",
+   "value": 0.12
+  }
+ ],
+ "pnc_published": [
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "IFC",
+   "metric_id": "insurance_revenue",
+   "period_id": "2026-Q3",
+   "period_end": "2026-09-30",
+   "value": 6.2
+  },
+  {
+   "unit": "PERCENT",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "IFC",
+   "metric_id": "combined_ratio",
+   "period_id": "2026-Q3",
+   "period_end": "2026-09-30",
+   "value": 91.4
+  },
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "fiscal",
+   "source_url": "https://example.com/x",
+   "company_id": "TD",
+   "metric_id": "net_income",
+   "period_id": "2026-Q3",
+   "period_end": "2026-07-31",
+   "value": 0.188
+  },
+  {
+   "unit": "CAD_BILLION",
+   "calendar_basis": "calendar",
+   "source_url": "https://example.com/x",
+   "company_id": "DFY",
+   "metric_id": "operating_income",
+   "period_id": "2026-Q3",
+   "period_end": "2026-09-30",
+   "value": 0.12
+  }
+ ],
+ "life_cells": {
+  "MFC": {
+   "BPA activités de base": "1.09 $ 2026-Q3 ▲ +14.7 % vs 2025-Q3",
+   "Résultat des activités de base": "1.880 G$ 2026-Q3 ▼ -2.0 % vs 2025-Q3",
+   "Résultat net": "N/A",
+   "Ratio LICAT / solvabilité": "N/A",
+   "Actifs gérés / administrés": "1.4 T$ 2026-Q3 ▲ +5.0 % vs 2025-Q3",
+   "Rendement des capitaux propres de base": "N/A"
+  },
+  "SLF": {
+   "BPA activités de base": "N/A",
+   "Résultat des activités de base": "N/A",
+   "Résultat net": "0.785 G$ 2026-Q3 N/A vs 2025-Q3",
+   "Ratio LICAT / solvabilité": "142.0 % 2026-Q3 ▼ -12.0 pp vs 2025-Q3",
+   "Actifs gérés / administrés": "N/A",
+   "Rendement des capitaux propres de base": "19.0 % 2026-Q3 • +0.0 pp vs 2025-Q3"
+  },
+  "GWO": {
+   "BPA activités de base": "N/A",
+   "Résultat des activités de base": "N/A",
+   "Résultat net": "N/A",
+   "Ratio LICAT / solvabilité": "127.0 % 2026-Q3 ▲ +1.0 pp vs 2025-Q3",
+   "Actifs gérés / administrés": "N/A",
+   "Rendement des capitaux propres de base": "N/A"
+  },
+  "IAG": {
+   "BPA activités de base": "N/A",
+   "Résultat des activités de base": "N/A",
+   "Résultat net": "N/A",
+   "Ratio LICAT / solvabilité": "N/A",
+   "Actifs gérés / administrés": "N/A",
+   "Rendement des capitaux propres de base": "N/A"
+  }
+ },
+ "pnc_cells": {
+  "IFC": {
+   "Périmètre": "Groupe consolidé",
+   "Clôture": "2026-09-30",
+   "Calendrier": "Civil",
+   "Produits d’assurance": "6.200 G$ 2026-Q3 ▲ +5.1 % vs 2025-Q3",
+   "Ratio combiné": "91.4 % 2026-Q3 ▼ -1.6 pp vs 2025-Q3",
+   "Ratio de sinistres": "N/A",
+   "Ratio de frais": "N/A",
+   "Résultat net opérationnel": "N/A",
+   "Résultat net": "N/A"
+  },
+  "AV": {
+   "Périmètre": "Segment Canada",
+   "Clôture": "N/A",
+   "Calendrier": "N/A",
+   "Produits d’assurance": "N/A",
+   "Ratio combiné": "N/A",
+   "Ratio de sinistres": "N/A",
+   "Ratio de frais": "N/A",
+   "Résultat net opérationnel": "N/A",
+   "Résultat net": "N/A"
+  },
+  "TD": {
+   "Périmètre": "Activités d’assurance",
+   "Clôture": "2026-07-31",
+   "Calendrier": "Fiscal",
+   "Produits d’assurance": "N/A",
+   "Ratio combiné": "N/A",
+   "Ratio de sinistres": "N/A",
+   "Ratio de frais": "N/A",
+   "Résultat net opérationnel": "N/A",
+   "Résultat net": "0.188 G$ 2026-Q3"
+  },
+  "DFY": {
+   "Périmètre": "Groupe consolidé",
+   "Clôture": "2026-09-30",
+   "Calendrier": "Civil",
+   "Produits d’assurance": "N/A",
+   "Ratio combiné": "N/A",
+   "Ratio de sinistres": "N/A",
+   "Ratio de frais": "N/A",
+   "Résultat net opérationnel": "0.120 G$ 2026-Q3",
+   "Résultat net": "N/A"
+  }
+ }
+}

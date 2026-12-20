@@ -7,8 +7,15 @@ from types import SimpleNamespace
 
 
 def _row_html(html, company_name):
-    """The <tr> of the shared branded table that belongs to one issuer."""
-    return next(part for part in html.split("<tr style") if f"<strong>{company_name}</strong>" in part)
+    """The cells of the shared branded table that belong to one issuer (its column since 2026-12-20)."""
+    import re
+    table = html[html.index("<table class='comparison-table"):]
+    table = table[:table.index("</table>")]
+    head = re.findall(r"<th scope='col'[^>]*>.*?</th>", table)
+    column = next(index for index, cell in enumerate(head) if f"<strong>{company_name}</strong>" in cell)
+    body = table[table.index("<tbody>"):]
+    cells = [re.findall(r"<td[^>]*>.*?</td>", row)[column - 1] for row in re.findall(r"<tr>.*?</tr>", body)]
+    return "".join(cells)
 
 
 def test_preview_displays_all_issuers_without_exposing_candidates(monkeypatch):
@@ -35,7 +42,7 @@ def test_preview_displays_all_issuers_without_exposing_candidates(monkeypatch):
             return lambda *args, **kwargs: None
     view = View()
     module.render_pnc_page(view)
-    assert view.html.count("<tr style") == 4
+    assert view.html.count("<th scope='col' style") == 4  # one column per issuer
     for name in ("Intact Financial", "Aviva Canada", "TD Insurance", "Definity Financial"):
         row = _row_html(view.html, name)
         assert row.count("comparison-empty") == 6  # every metric is N/A, none invented

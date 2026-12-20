@@ -6,6 +6,7 @@ from typing import Any
 
 from shared_ui import (
     BRAND,
+    company_columns_table,
     delta_badge,
     empty_cell,
     format_value,
@@ -93,27 +94,32 @@ def _delta(row: dict[str, Any], kind: str) -> tuple[str, str, str]:
     return f"{symbol} {text}", tone, f"vs {previous_period}" if previous_period else ""
 
 
-def comparison_html(all_rows: dict[str, list[dict[str, Any]]]) -> str:
-    """Render an accessible, compact table from already published rows."""
-    header_cells = [header_cell("Compagnie")]
-    header_cells += [header_cell(label, HELP[label]) for _, label, _ in METRICS]
-    body: list[str] = []
-    for company_id in ("MFC", "SLF", "GWO", "IAG"):
-        rows = all_rows.get(company_id, [])
-        period = next((row.get("current_period_id") for row in rows if row.get("current_period_id")), None)
-        ticker = f"{company_id}.{period}" if period else company_id
-        cells: list[str] = [row_header_cell(company_id, ticker)]
-        for selector, _, kind in METRICS:
-            row = _metric_row(rows, selector)
+def life_cells(all_rows: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]]:
+    """Indicator label -> one rendered cell per company (MFC, SLF, GWO, IAG), N/A where nothing is published."""
+    cells: dict[str, list[str]] = {}
+    for selector, label, kind in METRICS:
+        row_cells = []
+        for company_id in COMPANIES:
+            row = _metric_row(all_rows.get(company_id, []), selector)
             if not row:
-                cells.append(empty_cell())
+                row_cells.append(empty_cell())
                 continue
             delta, tone, delta_period = _delta(row, kind)
             value = format_value(row.get("current_value"), kind, row.get("metric_id", ""))
-            cells.append(value_cell(
+            row_cells.append(value_cell(
                 value,
                 period=row.get("current_period_id"),
                 delta_html=delta_badge(delta, tone, delta_period) if delta else "",
             ))
-        body.append(row_open(company_id) + "".join(cells) + "</tr>")
-    return table_shell(header_cells, body)
+        cells[label] = row_cells
+    return cells
+
+
+def comparison_html(all_rows: dict[str, list[dict[str, Any]]]) -> str:
+    """Render the comparison with one column per company, from already published rows."""
+    suffix = {}
+    for company_id in COMPANIES:
+        period = next((row.get("current_period_id") for row in all_rows.get(company_id, []) if row.get("current_period_id")), None)
+        suffix[company_id] = f"{company_id}.{period}" if period else company_id
+    rows = [(label, HELP[label], cells) for label, cells in life_cells(all_rows).items()]
+    return company_columns_table(list(COMPANIES), rows, suffix)

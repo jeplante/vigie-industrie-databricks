@@ -18,6 +18,7 @@ from pnc_yoy import favourability, kind_of as _kind, pnc_yoy, prior_year_period 
 from source_status import SidebarSection, alert_rows, pnc_acquisition_rows, pnc_news_rows, pnc_sources, render_sidebar
 
 from shared_ui import (
+    company_columns_table,
     delta_badge,
     empty_cell,
     format_value,
@@ -215,38 +216,33 @@ def pnc_delta(current_row: dict[str, Any], all_rows) -> str:
     return delta_badge(f"{symbol} {text}", favourability(current_row.get("metric_id", ""), symbol), f"vs {prior_period}")
 
 
-def pnc_comparison_html(period: str | None, published_rows, all_rows) -> str:
-    """Branded comparison table for the reference period, with P&C meta columns."""
-    header_cells = [header_cell("Compagnie"), header_cell("Périmètre"),
-                    header_cell("Clôture"), header_cell("Calendrier")]
-    header_cells += [header_cell(label, HELP.get(label)) for _, label in METRICS]
-    body: list[str] = []
+def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[str]]:
+    """Meta rows (scope, closing, calendar) then indicators, one rendered cell per issuer (IFC, AV, TD, DFY)."""
+    cells: dict[str, list[str]] = {"Périmètre": [], "Clôture": [], "Calendrier": []}
+    cells.update({label: [] for _metric, label in METRICS})
     for company, _name, scope in COMPANIES:
         rows = [row for row in published_rows if row["company_id"] == company]
         ends = {str(row["period_end"]) for row in rows}
         if len(ends) > 1:
             raise ValueError("Conflicting published closing dates")
-        has_rows = bool(rows)
         calendar = ("Fiscal" if any(row.get("calendar_basis") == "fiscal" for row in rows)
-                    else "Civil") if has_rows else "N/A"
-        cells = [
-            row_header_cell(company, f"{company}.{period}" if has_rows and period else company),
-            meta_cell(scope),
-            meta_cell(next(iter(ends), "N/A")),
-            meta_cell(calendar),
-        ]
-        for metric, _label in METRICS:
+                    else "Civil") if rows else "N/A"
+        cells["Périmètre"].append(meta_cell(scope))
+        cells["Clôture"].append(meta_cell(next(iter(ends), "N/A")))
+        cells["Calendrier"].append(meta_cell(calendar))
+        for metric, label in METRICS:
             row = next((r for r in rows if r["metric_id"] == metric), None)
-            if row is None:
-                cells.append(empty_cell())
-                continue
-            cells.append(value_cell(
-                format_value(row.get("value"), _kind(row)),
-                period=period,
-                delta_html=pnc_delta(row, all_rows),
-            ))
-        body.append(row_open(company) + "".join(cells) + "</tr>")
-    return table_shell(header_cells, body)
+            cells[label].append(empty_cell() if row is None else value_cell(
+                format_value(row.get("value"), _kind(row)), period=period, delta_html=pnc_delta(row, all_rows)))
+    return cells
+
+
+def pnc_comparison_html(period: str | None, published_rows, all_rows) -> str:
+    """Branded comparison for the reference period, one column per issuer, P&C meta rows first."""
+    suffix = {company: (f"{company}.{period}" if period and any(row["company_id"] == company for row in published_rows)
+                        else company) for company, _name, _scope in COMPANIES}
+    rows = [(label, HELP.get(label), row_cells) for label, row_cells in pnc_cells(period, published_rows, all_rows).items()]
+    return company_columns_table([company for company, _name, _scope in COMPANIES], rows, suffix)
 
 
 def pnc_history_records(rows, metric, companies, cumulative=False):
