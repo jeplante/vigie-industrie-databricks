@@ -232,3 +232,8 @@ def test_critical_alerts_are_rendered_as_errors():
     quiet = Recorder()
     render_critical_alerts(quiet, [])
     assert quiet.errors == []
+
+
+def test_alert_rows_show_a_retried_alert_once():
+    alert = {"status": "alert", "entity": "TD", "message": "2026-Q4: KPI P&C non publiés"}
+    assert alert_rows([alert, dict(alert, observed_at="later")]) == [SourceRow("TD", "error", "2026-Q4: KPI P&C non publiés")]

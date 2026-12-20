@@ -240,8 +240,10 @@ def pnc_news_rows(
 
 
 def alert_rows(alerts: Iterable[Mapping[str, Any]]) -> list[SourceRow]:
-    return [SourceRow(str(alert.get("entity") or "Exploitation"), "error", str(alert.get("message") or ""))
+    """One row per distinct alert: a retried monitor run writes the same alert twice."""
+    rows = [SourceRow(str(alert.get("entity") or "Exploitation"), "error", str(alert.get("message") or ""))
             for alert in alerts if alert.get("status") == "alert"]
+    return list(dict.fromkeys(rows))
 
 
 def render_sidebar(st: Any, sections: Iterable[SidebarSection], alerts: Iterable[SourceRow]) -> None:

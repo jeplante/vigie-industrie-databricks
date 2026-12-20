@@ -75,9 +75,7 @@ def test_pnc_table_uses_shared_system_and_keeps_meta_columns():
     assert "comparison-wrap" in html and "comparison-table" in html
     assert "--company-colour:#1a4f8b" in html           # Intact brand colour applied
     # guardrail columns present
-    for column in ("Périmètre", "Clôture", "Calendrier"):
-        assert column in html
-    assert "Groupe consolidé" in html and "2026-03-31" in html and "Civil" in html
+    assert "Groupe consolidé · 2026-03-31 · Civil" in html   # scope, closing and calendar under the issuer
     assert "6.123 G$" in html and "91.4 %" in html       # shared formatter, both kinds
     assert "comparison-empty" in html                    # metrics without a row -> N/A
 

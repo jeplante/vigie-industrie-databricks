@@ -1,6 +1,6 @@
 :root { color-scheme: light; }
 .stApp { background: #f4f7f9; color: #0f2433; }
-.stMainBlockContainer { max-width: 1240px; padding-top: 2rem; }
+.stMainBlockContainer { max-width: 1240px; padding-top: 3.4rem; }
 .section-eyebrow { color: #146c7e; font-size: .76rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin: 1.4rem 0 .2rem; }
 [data-testid="stTabs"] button { color: #45616d; font-weight: 750; font-size: 1rem; }
 [data-testid="stTabs"] button[aria-selected="true"] { color: #123b4a; }
@@ -53,3 +53,11 @@ a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; o
 .status-ok { background: #e2f5ec; color: #087f5b; } .status-warn { background: #fff4d6; color: #8a5a00; } .status-error { background: #ffeaeb; color: #a12a31; }
 .source-compact .source-row { padding: .2rem 0 .2rem .6rem; }
 .vigie-details { margin: .3rem 0 .8rem; color: #45616d; font-size: .85rem; } .vigie-details summary { cursor: pointer; font-weight: 700; color: #146c7e; }
+/* Compact cells: the quarter is already in each column heading; the delta and its comparison quarter share a line. */
+.comparison-columns .comparison-period { display: none; }
+.comparison-columns .comparison-delta-period { display: inline; margin-left: .3rem; }
+.comparison-columns th, .comparison-columns td { padding: .5rem .6rem; }
+.comparison-columns tbody th { width: 21%; }
+.comparison-columns td strong { font-size: 1.02rem; }
+.comparison-columns .comparison-delta { margin-top: .15rem; }
+.comparison-note { display: block; color: #60788a; font-size: .68rem; font-weight: 600; line-height: 1.3; margin-top: .2rem; }

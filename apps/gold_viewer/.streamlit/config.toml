@@ -1,0 +1,3 @@
+[client]
+# Readers see no "Deploy" button or developer menu.
+toolbarMode = "minimal"

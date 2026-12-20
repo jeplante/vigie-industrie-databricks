@@ -112,18 +112,21 @@ def company_columns_table(
     company_ids: list[str],
     rows: list[tuple[str, str | None, list[str]]],
     heading_suffix: dict[str, str] | None = None,
+    heading_note: dict[str, str] | None = None,
 ) -> str:
     """One column per company and one row per indicator, so each indicator reads across competitors.
 
     ``rows`` holds (label, help text, already-rendered <td> cells in ``company_ids`` order).
     """
-    suffix = heading_suffix or {}
+    suffix, notes = heading_suffix or {}, heading_note or {}
     head = ["<th scope='col' class='comparison-corner'></th>"]
     for company_id in company_ids:
         ticker = suffix.get(company_id)
         ticker_html = f"<span class='comparison-ticker'>{escape(ticker)}</span>" if ticker else ""
+        note = notes.get(company_id)
+        note_html = f"<span class='comparison-note'>{escape(note)}</span>" if note else ""
         head.append(f"<th scope='col' style='--company-colour:{escape(brand_colour(company_id))}'>"
-                    f"<strong>{escape(brand_name(company_id))}</strong>{ticker_html}</th>")
+                    f"<strong>{escape(brand_name(company_id))}</strong>{ticker_html}{note_html}</th>")
     body = []
     for label, help_text, cells in rows:
         title = f" title='{escape(help_text)}'" if help_text else ""

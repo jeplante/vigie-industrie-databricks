@@ -217,20 +217,24 @@ def pnc_delta(current_row: dict[str, Any], all_rows) -> str:
     return delta_badge(f"{symbol} {text}", favourability(current_row.get("metric_id", ""), symbol), f"vs {prior_period}")
 
 
-def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[str]]:
-    """Meta rows (scope, closing, calendar) then indicators, one rendered cell per issuer (IFC, AV, TD, DFY)."""
-    cells: dict[str, list[str]] = {"Périmètre": [], "Clôture": [], "Calendrier": []}
-    cells.update({label: [] for _metric, label in METRICS})
+def pnc_column_notes(published_rows) -> dict[str, str]:
+    """Scope, closing date and calendar of each issuer, shown under its name (N/A without a published value)."""
+    notes = {}
     for company, _name, scope in COMPANIES:
         rows = [row for row in published_rows if row["company_id"] == company]
         ends = {str(row["period_end"]) for row in rows}
         if len(ends) > 1:
             raise ValueError("Conflicting published closing dates")
-        calendar = ("Fiscal" if any(row.get("calendar_basis") == "fiscal" for row in rows)
-                    else "Civil") if rows else "N/A"
-        cells["Périmètre"].append(meta_cell(scope))
-        cells["Clôture"].append(meta_cell(next(iter(ends), "N/A")))
-        cells["Calendrier"].append(meta_cell(calendar))
+        calendar = ("Fiscal" if any(row.get("calendar_basis") == "fiscal" for row in rows) else "Civil") if rows else "N/A"
+        notes[company] = f"{scope} · {next(iter(ends), 'N/A')} · {calendar}"
+    return notes
+
+
+def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[str]]:
+    """Indicator label -> one rendered cell per issuer (IFC, AV, TD, DFY), N/A where nothing is published."""
+    cells: dict[str, list[str]] = {label: [] for _metric, label in METRICS}
+    for company, _name, _scope in COMPANIES:
+        rows = [row for row in published_rows if row["company_id"] == company]
         for metric, label in METRICS:
             row = next((r for r in rows if r["metric_id"] == metric), None)
             cells[label].append(empty_cell() if row is None else value_cell(
@@ -239,11 +243,12 @@ def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[st
 
 
 def pnc_comparison_html(period: str | None, published_rows, all_rows) -> str:
-    """Branded comparison for the reference period, one column per issuer, P&C meta rows first."""
+    """Branded comparison for the reference period, one column per issuer; scope, closing and calendar under each name."""
     suffix = {company: (f"{company}.{period}" if period and any(row["company_id"] == company for row in published_rows)
                         else company) for company, _name, _scope in COMPANIES}
+    notes = pnc_column_notes(published_rows)
     rows = [(label, HELP.get(label), row_cells) for label, row_cells in pnc_cells(period, published_rows, all_rows).items()]
-    return company_columns_table([company for company, _name, _scope in COMPANIES], rows, suffix)
+    return company_columns_table([company for company, _name, _scope in COMPANIES], rows, suffix, notes)
 
 
 def pnc_history_records(rows, metric, companies, cumulative=False):
@@ -416,8 +421,7 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
         closes = [(name, sorted({str(row["period_end"]) for row in published_rows if row["company_id"] == company}))
                   for company, name, _ in COMPANIES]
         details = "; ".join(f"{name} : {', '.join(dates)}" for name, dates in closes if dates)
-        st.warning(f"Attention : les périodes de clôture diffèrent ({details}). "
-                   "Les trimestres fiscaux et civils ne couvrent pas les mêmes dates.")
+        st.caption(f"⚠ Clôtures différentes ({details}) : les trimestres fiscaux et civils ne couvrent pas les mêmes dates.")
     st.markdown(pnc_comparison_html(period, published_rows, all_rows), unsafe_allow_html=True)
     if published_rows and not any(row["company_id"] == "AV" for row in published_rows):
         _aviva_notice(st, half_years, "pnc-aviva-hy26-source")

@@ -46,7 +46,8 @@ def test_preview_displays_all_issuers_without_exposing_candidates(monkeypatch):
     for name in ("Intact Financial", "Aviva Canada", "TD Insurance", "Definity Financial"):
         row = _row_html(view.html, name)
         assert row.count("comparison-empty") == 6  # every metric is N/A, none invented
-        assert row.count("comparison-meta'>N/A") == 2  # Clôture and Calendrier
+        scope = next(scope for _code, full, scope in module.COMPANIES if full == name)
+        assert f"{scope} · N/A · N/A" in view.html  # Clôture and Calendrier N/A, under the issuer's name
         assert "comparison-period" not in row and "comparison-delta" not in row
 
 
@@ -74,6 +75,10 @@ def test_preview_warns_when_fiscal_and_calendar_quarters_differ(monkeypatch):
 
         def warning(self, message):
             self.warnings.append(message)
+
+        def caption(self, message):  # since 2026-12-20 the closing-dates notice is a one-line caption
+            if "Clôtures différentes" in message:
+                self.warnings.append(message)
 
         sidebar = nullcontext()
 

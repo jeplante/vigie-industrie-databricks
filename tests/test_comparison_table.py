@@ -67,8 +67,16 @@ def test_transposed_life_table_keeps_every_cell(cells_fixture):
 def test_transposed_pnc_table_keeps_every_cell_and_meta_rows(cells_fixture):
     from pnc_view import pnc_comparison_html
     html = pnc_comparison_html("2026-Q3", cells_fixture["pnc_published"], cells_fixture["pnc_all"])
-    assert parse_cells(html, orientation="columns") == cells_fixture["pnc_cells"]
-    assert row_labels(html)[:3] == ["Périmètre", "Clôture", "Calendrier"]
+    meta = ("Périmètre", "Clôture", "Calendrier")
+    expected = {company: {label: text for label, text in cells.items() if label not in meta}
+                for company, cells in cells_fixture["pnc_cells"].items()}
+    assert parse_cells(html, orientation="columns") == expected
+    assert row_labels(html)[0] == "Produits d’assurance"
+    # scope, closing date and calendar now sit under each issuer's name, unchanged
+    heading = {company: f"{cells['Périmètre']} · {cells['Clôture']} · {cells['Calendrier']}"
+               for company, cells in cells_fixture["pnc_cells"].items()}
+    for text in heading.values():
+        assert text in html
 
 
 def test_company_without_rows_keeps_its_column_in_na():
