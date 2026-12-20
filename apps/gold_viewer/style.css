@@ -50,3 +50,9 @@ a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; o
 .comparison-columns tbody th { border-left: 0; position: sticky; left: 0; background: #f9fbfc; min-width: 150px; font-size: .82rem; }
 .comparison-columns td { text-align: center; }
 .comparison-columns td strong { font-size: 1.05rem; }
+.vigie-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; background: #fff; border: 1px solid #d7e0e5; border-radius: .7rem; padding: .55rem 1rem; margin-bottom: .6rem; }
+.vigie-bar-title { color: #123b4a; font-weight: 800; font-size: 1.05rem; }
+.vigie-bar-period { color: #45616d; font-weight: 700; background: #edf3f5; border-radius: .5rem; padding: .1rem .55rem; }
+.vigie-bar-status { margin-left: auto; font-weight: 700; font-size: .85rem; border-radius: .5rem; padding: .1rem .55rem; }
+.status-ok { background: #e2f5ec; color: #087f5b; } .status-warn { background: #fff4d6; color: #8a5a00; } .status-error { background: #ffeaeb; color: #a12a31; }
+.source-compact .source-row { padding: .2rem 0 .2rem .6rem; }

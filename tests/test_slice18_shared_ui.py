@@ -137,3 +137,11 @@ def test_pnc_conflicting_closes_raise():
     except ValueError:
         return
     raise AssertionError("expected conflicting closing dates to raise")
+
+
+def test_compact_header_writes_period_and_status_in_text():
+    html = shared_ui.compact_header_html("Assurance vie", "2026-Q3", "warn", "1 source(s) à vérifier")
+    assert "T3 2026" in html and "status-warn" in html and "1 source(s) à vérifier" in html
+    assert "Assurance vie" in html
+    assert "vigie-header" not in html                                   # no more big banner
+    assert "N/A" in shared_ui.compact_header_html("Assurance vie", None, "ok", "Données à jour")

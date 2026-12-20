@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timezone
 from html import escape
 from typing import Any, Iterable, Mapping
+from zoneinfo import ZoneInfo
 
 OK_ACQUISITION = {"fetched", "unchanged"}
 # Finance runs daily, official news every six hours.
@@ -30,14 +31,28 @@ class SidebarSection:
     rows: list
 
 
+TORONTO = ZoneInfo("America/Toronto")
+
+
 def format_time(value: Any) -> str:
-    """UTC minute precision, tolerant to strings, datetimes and missing values."""
+    """Toronto time, minute precision; tolerant to strings, datetimes (naive means UTC) and missing values."""
     if value in (None, ""):
         return "—"
-    if isinstance(value, datetime):
-        return value.strftime("%Y-%m-%d %H:%M")
-    text = str(value)
-    return text[:16].replace("T", " ") if len(text) >= 16 else text
+    if not isinstance(value, datetime):
+        try:
+            value = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return str(value)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(TORONTO).strftime("%Y-%m-%d %H:%M")
+
+
+def format_date(value: Any) -> str:
+    """A publication date as published: no time-zone shift (a midnight UTC date must not move to the day before)."""
+    if value in (None, ""):
+        return "—"
+    return value.strftime("%Y-%m-%d") if hasattr(value, "strftime") else str(value)[:10]
 
 
 def _age_hours(value: Any, now: datetime) -> float | None:
@@ -58,7 +73,7 @@ def audit_freshness_row(label: str, audit: Mapping[str, Any] | None, now: dateti
     age = _age_hours(audit.get("observed_at"), now)
     if age is None:
         return None
-    stamp = f"{format_time(audit.get('observed_at'))} UTC"
+    stamp = format_time(audit.get('observed_at'))
     if age > error_hours:
         return SourceRow(label, "error", f"Dernier run enregistré il y a {age / 24:.0f} j ({stamp})")
     if age > warn_hours:
@@ -220,7 +235,7 @@ def pnc_news_rows(
             rows.append(SourceRow(company, "na", "Aucun article récent"))
         else:
             plural = "s" if number > 1 else ""
-            rows.append(SourceRow(company, "ok", f"{number} article{plural} · dernier {format_time(entry.get('latest'))[:10]}"))
+            rows.append(SourceRow(company, "ok", f"{number} article{plural} · dernier {format_date(entry.get('latest'))}"))
     return rows
 
 
@@ -230,23 +245,70 @@ def alert_rows(alerts: Iterable[Mapping[str, Any]]) -> list[SourceRow]:
 
 
 def render_sidebar(st: Any, sections: Iterable[SidebarSection], alerts: Iterable[SourceRow]) -> None:
-    """Single sidebar layout for every universe, so the two read as one product."""
+    """Compact sidebar shared by both universes: one status per source, no sentences (details: render_source_status)."""
     with st.sidebar:
         st.caption("État des sources")
         for section in sections:
             if section.value is not None:
                 st.metric(section.label, section.value)
+            else:
+                st.caption(section.label)
             if section.caption:
                 st.caption(section.caption)
-            html = source_list_html(section.rows)
-            if html:
-                st.markdown(html, unsafe_allow_html=True)
-        st.caption("Alertes d'exploitation")
+            st.markdown(source_badges_html(section.rows), unsafe_allow_html=True)
         alerts = list(alerts)
         if alerts:
-            st.markdown(source_list_html(alerts), unsafe_allow_html=True)
+            st.caption("Alertes d'exploitation")
+            st.markdown(source_badges_html(alerts), unsafe_allow_html=True)
+
+
+def render_source_status(st: Any, sections: Iterable[SidebarSection], alerts: Iterable[SourceRow]) -> None:
+    """Full source health, with each source's reason and dates, in the main area (État des sources tab)."""
+    for section in sections:
+        if section.value is not None:
+            st.metric(section.label, section.value)
         else:
-            st.success("Aucune alerte d'exploitation.")
+            st.markdown(f"**{escape(section.label)}**")
+        if section.caption:
+            st.caption(section.caption)
+        html = source_list_html(section.rows)
+        if html:
+            st.markdown(html, unsafe_allow_html=True)
+    st.caption("Alertes d'exploitation")
+    alerts = list(alerts)
+    if alerts:
+        st.markdown(source_list_html(alerts), unsafe_allow_html=True)
+    else:
+        st.success("Aucune alerte d'exploitation.")
+
+
+def render_critical_alerts(st: Any, alerts: Iterable[SourceRow]) -> None:
+    """Operations alerts stay on the first screen even with the sidebar collapsed."""
+    for alert in alerts:
+        st.error(f"{alert.name} : {alert.text}")
+
+
+def status_summary(rows: Iterable[SourceRow], alerts: Iterable[SourceRow]) -> tuple[str, str]:
+    """One status for the header: critical alerts first, then sources to check."""
+    alerts, rows = list(alerts), list(rows)
+    if alerts:
+        return "error", f"{len(alerts)} alerte(s) critique(s)"
+    level = worst_level(rows)
+    if level == "ok":
+        return "ok", "Données à jour"
+    flagged = sum(row.level in {"warn", "error"} for row in rows)
+    return level, f"{flagged} source(s) à vérifier"
+
+
+def source_badges_html(rows: Iterable[SourceRow]) -> str:
+    """Compact list: the source name and its written status, without the explanation."""
+    items = "".join(
+        f"<li class='source-row source-{escape(row.level)}'>"
+        f"<span class='source-state'>{escape(LEVEL_LABEL.get(row.level, row.level))}</span>"
+        f"<strong>{escape(row.name)}</strong></li>"
+        for row in rows
+    )
+    return f"<ul class='source-list source-compact'>{items}</ul>" if items else ""
 
 
 def worst_level(rows: Iterable[SourceRow]) -> str:

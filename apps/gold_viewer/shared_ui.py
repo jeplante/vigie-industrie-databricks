@@ -9,6 +9,7 @@ truths; only the rendering vocabulary is shared.
 from __future__ import annotations
 
 from html import escape
+import re
 from typing import Any
 
 # Single source of brand identity for every issuer, both universes.
@@ -141,4 +142,18 @@ def company_columns_table(
     return (
         "<div class='comparison-wrap'><table class='comparison-table comparison-columns'><thead><tr>"
         f"{''.join(head)}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+    )
+
+
+def compact_header_html(universe: str, period: str | None, level: str, status_text: str) -> str:
+    """One-line header: universe, displayed quarter and a written status (never colour alone)."""
+    match = re.fullmatch(r"(20\d{2})-Q([1-4])", str(period or ""))
+    quarter = f"T{match.group(2)} {match.group(1)}" if match else "N/A"
+    level = level if level in {"ok", "warn", "error"} else "warn"
+    return (
+        "<header class='vigie-bar'>"
+        f"<span class='vigie-bar-title'>Vigie · {escape(universe)}</span>"
+        f"<span class='vigie-bar-period'>{escape(quarter)}</span>"
+        f"<span class='vigie-bar-status status-{level}'>{escape(status_text)}</span>"
+        "</header>"
     )

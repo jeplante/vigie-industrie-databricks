@@ -295,7 +295,7 @@ def test_pnc_page_has_source_sidebar_and_summary_history_tabs(monkeypatch):
     assert view.tab_labels == [["Synthèse", "Par compagnie"], ["IFC", "AV", "TD", "DFY"]]
     assert ("Assureurs de dommages", "2 / 4") in view.metrics
     assert "Période de référence : 2026-Q2" in view.captions
-    assert "<strong>IFC</strong><span class='source-text'>2026-Q2 · 1 KPI · clôture 2026-06-30 · Civil" in view.html
+    assert "<span class='source-state'>OK</span><strong>IFC</strong></li>" in view.html  # compact sidebar
     assert "source-na'><span class='source-state'>N/A</span><strong>AV</strong>" in view.html
     assert "source-na'><span class='source-state'>N/A</span><strong>DFY</strong>" in view.html
     assert any("Aucun indicateur validé pour 2026-Q2" in message for message in view.infos)  # AV and DFY panels
@@ -368,7 +368,7 @@ def test_pnc_sidebar_adds_an_acquisition_section_when_the_audit_is_readable(monk
     with_audit, without = View(), View()
     module.render_pnc_page(with_audit, rows, (), acquisition)
     module.render_pnc_page(without, rows, ())
-    assert "Dernier run" in with_audit.html and "lacune déclarée" in with_audit.html
+    assert "Dernier run" in with_audit.html
     assert "Dernier run" not in without.html  # no read access: the section is simply absent
 
 
