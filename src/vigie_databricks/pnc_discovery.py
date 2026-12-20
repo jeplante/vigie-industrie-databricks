@@ -2,7 +2,8 @@
 
 - Intact and Definity: their results release, as read from their newsroom by the P&C news task
   (title "... reports Q3-2026 results"; the release page is the document the extractor reads).
-- TD: the report to shareholders follows a fixed address per fiscal quarter; it is probed.
+- TD: the report to shareholders follows a fixed address per fiscal quarter; it is probed. For the fiscal Q4,
+  which has no such report, the earnings news release is probed under its known file names.
 - Aviva Canada publishes no quarterly Canadian segment and is always declared unavailable.
 
 An issuer without a newer quarter is declared ``not_yet_published``; when no issuer has one, there is
@@ -27,6 +28,22 @@ SCOPE = {
     "TD": "TD Insurance standalone line; fiscal quarter ended {end}",
 }
 USER_AGENT = "vigie-databricks/0.10 (official report reader; contact jerome.plante@hotmail.com)"
+
+
+# TD publishes no report to shareholders for its fiscal Q4 (it is folded into the annual report): the quarter's
+# figures come from the earnings news release, whose file name has changed every year (2023, 2024, 2025 forms).
+TD_Q4_RELEASES = ("{year}-q4-earnings-newsrelease-en.pdf", "q4-{year}-news-release-en.pdf",
+                  "{year}-q4-news-release-en.pdf")
+TD_FOLDER = "https://www.td.com/content/dam/tdcom/canada/about-td/pdf/quarterly-results/{year}/q{quarter}/"
+
+
+def td_candidates(period_id: str) -> list[str]:
+    """Official TD addresses to probe for a fiscal quarter, report to shareholders first."""
+    year, quarter = period_id[:4], period_id[-1]
+    urls = [TD_REPORT.format(year=year, quarter=quarter)]
+    if quarter == "4":
+        urls += [TD_FOLDER.format(year=year, quarter=quarter) + name.format(year=year) for name in TD_Q4_RELEASES]
+    return urls
 
 
 def next_period(period_id: str) -> str:
@@ -92,8 +109,8 @@ def discover_manifest(
             entries.append(waiting(company, next_period(latest[company]) if company in latest else calendar_next))
     td_period = next_period(latest["TD"]) if "TD" in latest else latest_completed_pnc_quarter(now, PNC_FISCAL_YEAR_END["TD"])
     td_end = period_end(td_period, PNC_FISCAL_YEAR_END["TD"])
-    td_url = TD_REPORT.format(year=td_period[:4], quarter=td_period[-1])
-    if td_end < now.date() and probe(td_url):
+    td_url = next((url for url in td_candidates(td_period) if probe(url)), None) if td_end < now.date() else None
+    if td_url:
         entries.append({"company_id": "TD", "period_id": td_period, "source_url": td_url, "document_type": "quarterly_report",
                         "disclosure_scope": SCOPE["TD"].format(end=td_end.isoformat()), "calendar_basis": "fiscal"})
         new.append("TD")
