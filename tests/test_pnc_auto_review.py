@@ -113,9 +113,12 @@ def test_discovery_finds_new_reports_and_declares_the_others():
     assert new == ["DFY"] and by_company["DFY"]["source_url"] == DFY_URL and by_company["DFY"]["period_id"] == "2026-Q3"
     assert by_company["IFC"]["unavailable_reason"] == "not_yet_published" and by_company["IFC"]["period_id"] == "2026-Q3"
     assert by_company["TD"]["unavailable_reason"] == "not_yet_published"  # fiscal Q4 closed Oct 31; its report answers 404
-    assert probed == [TD_URL.replace("q3/2026-q3", "q4/2026-q4")]
+    # fiscal Q4: report to shareholders first, then the earnings release under its known names
+    folder = "https://www.td.com/content/dam/tdcom/canada/about-td/pdf/quarterly-results/2026/q4/"
+    assert probed == [TD_URL.replace("q3/2026-q3", "q4/2026-q4"), folder + "2026-q4-earnings-newsrelease-en.pdf",
+                      folder + "q4-2026-news-release-en.pdf", folder + "2026-q4-news-release-en.pdf"]
     early, _ = discover_manifest(gold, [], pages, now=datetime(2026, 10, 20, tzinfo=UTC), probe=lambda url: probed.append(url) or True)
-    assert len(probed) == 1  # before the quarter closes, the address is not even probed
+    assert len(probed) == 4  # before the quarter closes, no address is even probed
     assert by_company["AV"]["unavailable_reason"] == "no_quarterly_segment_disclosure"
     # the generated manifest is valid for the acquisition (fetch failures are recorded, not raised)
     result = acquire_pnc_documents(CONTRACT, entries, document_fetcher=lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
@@ -169,3 +172,24 @@ def test_review_without_writing_reports_decisions_but_stores_nothing(monkeypatch
     outcome = pnc_acquire._auto_publish(spark, "workspace.vigie", SimpleNamespace(candidates=(candidate(),), documents=(document,)),
                                         CONTRACT, write=False)
     assert outcome["published"] == 0 and [d["decision"] for d in outcome["decisions"]] == ["accepted"]
+
+
+def test_td_fiscal_q4_is_found_through_its_earnings_release():
+    # 2026-12-20: TD published no Q4 report to shareholders (404) but 2026-q4-earnings-newsrelease-en.pdf (200).
+    gold = [published("TD", "net_income", "2026-Q3", 0.188)]
+    pages = {company: source.url for company, source in CONTRACT.financial_sources.items()}
+    live = "https://www.td.com/content/dam/tdcom/canada/about-td/pdf/quarterly-results/2026/q4/2026-q4-earnings-newsrelease-en.pdf"
+    entries, new = discover_manifest(gold, [], pages, now=datetime(2026, 12, 20, tzinfo=UTC), probe=lambda url: url == live)
+    td = next(entry for entry in entries if entry["company_id"] == "TD")
+    assert new == ["TD"] and td["source_url"] == live and td["period_id"] == "2026-Q4"
+    # the manifest entry is one the acquisition accepts (host and https checked there)
+    result = acquire_pnc_documents(CONTRACT, entries, document_fetcher=lambda *a, **k: (_ for _ in ()).throw(OSError("offline")))
+    assert result.errors == {"TD": "OSError"}
+
+
+def test_td_other_quarters_probe_only_the_report_to_shareholders():
+    from vigie_databricks.pnc_discovery import td_candidates
+    assert td_candidates("2027-Q1") == [
+        "https://www.td.com/content/dam/tdcom/canada/about-td/pdf/quarterly-results/2027/q1/2027-q1-report-shareholders-en.pdf"]
+    assert len(td_candidates("2025-Q4")) == 4
+    assert "q4-2025-news-release-en.pdf" in td_candidates("2025-Q4")[2]  # the 2025 name, as published
