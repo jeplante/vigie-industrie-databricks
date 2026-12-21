@@ -150,6 +150,12 @@ Principes :
   onglets Historique, Par compagnie, Actualites, Questionner la Vigie et Etat des sources; barre laterale fermee et
   compacte; l'univers consulte est garde dans l'URL (`?univers=`). Aucune donnee de Desjardins (employeur du user)
   n'entre dans la Vigie, par decision du user;
+- bascule Trimestre / Cumul annuel (vie, depuis le 2026-12-21, `?base=cumul`) : resultat de base et resultat net
+  additionnes T1..Tn depuis `silver_observations`, N/A s'il manque un trimestre; BPA et ROE N/A (non additifs);
+  LICAT et actifs en fin de periode. L'onglet Historique suit la meme bascule;
+- l'extraction Finance recoit la periode : dans un T4, une valeur annuelle est ignoree, et une valeur placee apres le
+  libelle d'un autre resultat n'est pas retenue; la publication de l'historique rejette un T4 >= 2,5 x la mediane
+  T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
 
 ## 6. Sources
 
