@@ -39,6 +39,12 @@ HELP = {
 
 QUARTER_PATTERN = re.compile(r"^(?P<year>20[0-9]{2})-Q(?P<quarter>[1-4])$")
 
+QUARTER, YEAR_TO_DATE = "Trimestre", "Cumul annuel"
+# Flows summed over the year; per-share and return ratios cannot be summed exactly, so they read N/A in a
+# year-to-date view. Capital ratios and assets are end-of-period values and stay as published.
+YEAR_TO_DATE_SUMMED = ("core_earnings", "net_income")
+YEAR_TO_DATE_NOT_ADDITIVE = ("core_eps", "core_roe")
+
 
 def latest_quarter_period(
     all_rows: dict[str, list[dict[str, Any]]],
@@ -74,6 +80,62 @@ def expected_yoy_period(period_id: str | None) -> str | None:
     return f"{int(match['year']) - 1}-Q{match['quarter']}"
 
 
+def ytd_label(period_id: str | None) -> str:
+    """``2026-Q3`` -> ``T1–T3 2026``; ``2026-Q1`` -> ``T1 2026``."""
+    match = QUARTER_PATTERN.fullmatch(str(period_id or ""))
+    if not match:
+        return ""
+    quarter = int(match["quarter"])
+    return f"T1 {match['year']}" if quarter == 1 else f"T1–T{quarter} {match['year']}"
+
+
+def year_to_date_total(history: list[dict[str, Any]], company_id: str, metric_id: str, period_id: str | None) -> float | None:
+    """Sum of Q1..Qn of the year of ``period_id``; ``None`` if any of those quarters has no validated value."""
+    match = QUARTER_PATTERN.fullmatch(str(period_id or ""))
+    if not match:
+        return None
+    values = {
+        row["period_id"]: row.get("value") for row in history
+        if row.get("company_id") == company_id and row.get("metric_id") == metric_id
+    }
+    quarters = [values.get(f"{match['year']}-Q{number}") for number in range(1, int(match["quarter"]) + 1)]
+    if any(value is None for value in quarters):
+        return None
+    return sum(float(value) for value in quarters)
+
+
+def year_to_date_rows(
+    rows_by_company: dict[str, list[dict[str, Any]]],
+    history_by_metric: dict[str, list[dict[str, Any]]],
+    period_id: str | None,
+) -> dict[str, list[dict[str, Any]]]:
+    """Published rows re-expressed year to date: earnings summed, ratios per share and ROE left out (N/A)."""
+    previous_period = expected_yoy_period(period_id)
+    result: dict[str, list[dict[str, Any]]] = {}
+    for company_id, rows in rows_by_company.items():
+        converted = []
+        for row in rows:
+            metric_id = row.get("metric_id")
+            if metric_id in YEAR_TO_DATE_NOT_ADDITIVE:
+                continue
+            if metric_id not in YEAR_TO_DATE_SUMMED:
+                converted.append(row)
+                continue
+            history = history_by_metric.get(metric_id, [])
+            current = year_to_date_total(history, company_id, metric_id, period_id)
+            if current is None:
+                continue
+            previous = year_to_date_total(history, company_id, metric_id, previous_period)
+            change = (current - previous) / abs(previous) if previous not in (None, 0) else None
+            direction = None if change is None else "up" if change > 0 else "down" if change < 0 else "flat"
+            converted.append({
+                "metric_id": metric_id, "current_period_id": period_id, "previous_period_id": previous_period,
+                "current_value": current, "previous_value": previous, "change_pct": change, "direction": direction,
+            })
+        result[company_id] = converted
+    return result
+
+
 def _metric_row(rows: list[dict[str, Any]], selector: str | tuple[str, ...]) -> dict[str, Any] | None:
     metric_ids = (selector,) if isinstance(selector, str) else selector
     return next((row for metric_id in metric_ids for row in rows if row.get("metric_id") == metric_id), None)
@@ -94,7 +156,7 @@ def _delta(row: dict[str, Any], kind: str) -> tuple[str, str, str]:
     return f"{symbol} {text}", tone, f"vs {previous_period}" if previous_period else ""
 
 
-def life_cells(all_rows: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]]:
+def life_cells(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER) -> dict[str, list[str]]:
     """Indicator label -> one rendered cell per company (MFC, SLF, GWO, IAG), N/A where nothing is published."""
     cells: dict[str, list[str]] = {}
     for selector, label, kind in METRICS:
@@ -105,6 +167,8 @@ def life_cells(all_rows: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]
                 row_cells.append(empty_cell())
                 continue
             delta, tone, delta_period = _delta(row, kind)
+            if basis == YEAR_TO_DATE and row.get("metric_id") in YEAR_TO_DATE_SUMMED:
+                delta_period = f"vs {ytd_label(expected_yoy_period(row.get('current_period_id')))}"
             value = format_value(row.get("current_value"), kind, row.get("metric_id", ""))
             row_cells.append(value_cell(
                 value,
@@ -115,11 +179,12 @@ def life_cells(all_rows: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]
     return cells
 
 
-def comparison_html(all_rows: dict[str, list[dict[str, Any]]]) -> str:
+def comparison_html(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER) -> str:
     """Render the comparison with one column per company, from already published rows."""
     suffix = {}
     for company_id in COMPANIES:
         period = next((row.get("current_period_id") for row in all_rows.get(company_id, []) if row.get("current_period_id")), None)
-        suffix[company_id] = f"{company_id}.{period}" if period else company_id
-    rows = [(label, HELP[label], cells) for label, cells in life_cells(all_rows).items()]
+        shown = ytd_label(period) if basis == YEAR_TO_DATE and period else period
+        suffix[company_id] = f"{company_id}.{shown}" if shown else company_id
+    rows = [(label, HELP[label], cells) for label, cells in life_cells(all_rows, basis).items()]
     return company_columns_table(list(COMPANIES), rows, suffix)

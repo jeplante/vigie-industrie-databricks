@@ -72,3 +72,13 @@ class NewsRecorder(Recorder):
 
     def caption(self, message):
         self.captions.append(message)
+
+
+def test_basis_is_kept_in_the_url_and_survives_a_second_click():
+    from comparison_table import QUARTER, YEAR_TO_DATE
+    from life_view import basis_from_query, chosen_basis
+    assert basis_from_query({"base": "cumul"}) == YEAR_TO_DATE
+    assert basis_from_query({}) == QUARTER
+    assert chosen_basis(None, YEAR_TO_DATE) == YEAR_TO_DATE
+    assert chosen_basis(QUARTER, YEAR_TO_DATE) == QUARTER
+    assert chosen_basis(None, None) == QUARTER

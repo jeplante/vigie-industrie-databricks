@@ -150,7 +150,7 @@ def acquire_live_finance(
                 if persist_raw:
                     document = persist_raw_content(contract.finance_policy.raw_content_volume, document, content)
             text = extract_document_text(content, document.content_type or "application/pdf")
-            metrics = extract_finance_metrics(company_id, text, contract)
+            metrics = extract_finance_metrics(company_id, text, contract, reporting_period=period_id)
             # The AI fallback is asked only for the metrics deterministic extraction missed.
             deterministic_metrics = {metric.metric_id for metric in metrics}
             requested_metrics = sorted(EXPECTED_METRICS[company_id] - deterministic_metrics)

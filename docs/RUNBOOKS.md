@@ -291,12 +291,13 @@ depasse le quota le 2026-10-07. Pour developper:
    (environnement Python de l'App, profil `jeplante`). Il parcourt les deux univers et chaque indicateur de
    l'historique, et enregistre chaque requete avec son resultat.
 2. Ensuite, sans Databricks: `python scripts/run_app_offline.py tmp/app_snapshot.json` (navigateur) ou
-   `... --check` (verification sans interface des deux univers). Le chat repond par sa reponse de secours.
+   `... --check` (verification sans interface des deux univers et du cumul annuel). Le chat repond par sa reponse de secours.
 Une requete absente de l'instantane leve une erreur qui la nomme: la reenregistrer. `tmp/` n'est pas versionne.
 3. Captures et contrôle du premier écran (depuis le 2026-12-20) : `node scripts/capture_app.js tmp/app_snapshot.json tmp/captures`
    (Node avec Playwright; 3e argument optionnel : l'exécutable Python de l'App). Il capture la vie et les dommages à
    1440x900, 1280x720 et 390x844, et échoue si, à 1280x720, le comparatif ne tient pas dans l'écran (alertes critiques
-   non comptées) ou défile horizontalement. L'univers s'ouvre avec `?univers=vie` ou `?univers=dommages`.
+   non comptées) ou défile horizontalement. L'univers s'ouvre avec `?univers=vie` ou `?univers=dommages`; la base avec
+   `?base=trimestre` ou `?base=cumul` (cumul annuel, capturé aussi : `vie-cumul-*.png`).
 L'App deployee ne definit jamais `VIGIE_OFFLINE_SNAPSHOT` ni `VIGIE_RECORD_SNAPSHOT` (verifie par un test).
 Le cache de l'App dure 1 heure (`CACHE_TTL_SECONDS`): les donnees changent une ou deux fois par jour.
 

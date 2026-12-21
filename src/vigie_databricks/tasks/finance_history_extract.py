@@ -39,7 +39,7 @@ def main() -> None:
             if len(content) > 15_000_000 or sha256(content).hexdigest() != doc["content_hash"]:
                 raise ValueError("raw size or provenance hash mismatch")
             text = extract_document_text(content, "application/pdf" if content.startswith(b"%PDF-") else doc["content_type"])
-            extracted = extract_finance_metrics(company, text, contract)
+            extracted = extract_finance_metrics(company, text, contract, reporting_period=period)
             coverage[company] += len(extracted)
             for metric in extracted:
                 candidate = {"observation_id": f"{company}-{period}-{metric.metric_id}", "company_id": company, "period_id": period, "metric_id": metric.metric_id, "value": metric.value, "unit": metric.unit, "source_url": doc["source_url"], "source_document_hash": doc["content_hash"], "quality_status": "candidate"}

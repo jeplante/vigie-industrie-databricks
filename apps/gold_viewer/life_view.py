@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Mapping
 
-from comparison_table import METRICS, _delta
+from comparison_table import METRICS, QUARTER, YEAR_TO_DATE, _delta
 from display import display_number, display_value
 from news_filter import filter_articles, news_facets
 
@@ -30,6 +30,16 @@ def universe_from_query(params: Mapping[str, str]) -> str:
 def chosen_universe(selected: str | None, previous: str | None) -> str:
     """Clicking the selected universe again deselects it in Streamlit: stay on the previous one."""
     return selected or previous or LIFE
+
+
+def basis_from_query(params: Mapping[str, str]) -> str:
+    """Quarter or year to date, kept in the URL (?base=cumul); quarter otherwise."""
+    return YEAR_TO_DATE if params.get("base") == "cumul" else QUARTER
+
+
+def chosen_basis(selected: str | None, previous: str | None) -> str:
+    """Same rule as the universe: a second click on the selected basis keeps it."""
+    return selected or previous or QUARTER
 
 
 def company_cards(st: Any, rows: list[dict[str, Any]], period: str | None) -> None:

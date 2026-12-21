@@ -1,7 +1,7 @@
 """Run the App on a recorded snapshot, without Databricks (no SQL warehouse, no chat model).
 
     python scripts/run_app_offline.py tmp/app_snapshot.json          # opens the App in a browser
-    python scripts/run_app_offline.py tmp/app_snapshot.json --check  # headless: both universes, no exception
+    python scripts/run_app_offline.py tmp/app_snapshot.json --check  # headless: both universes and year to date, no exception
 
 Record the snapshot once with ``scripts/record_app_snapshot.py``. The chat answers with its fallback.
 """
@@ -30,6 +30,13 @@ def main() -> int:
     app = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
     app.run()
     life = [error.value for error in app.exception]
+    # A fresh App opened on ?base=cumul: the year-to-date comparison.
+    app = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
+    app.query_params["base"] = "cumul"
+    app.run()
+    life += [error.value for error in app.exception]
+    if not any(str(caption.value).startswith("Cumul T1") for caption in app.caption):
+        life.append("the year-to-date comparison was not rendered")
     # A fresh App opened on ?univers=dommages, as a reopened browser tab would be.
     app = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
     app.query_params["univers"] = "dommages"

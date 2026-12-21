@@ -133,3 +133,59 @@ def test_manulife_total_assets_under_management_and_administration_is_read_from_
             "an increase of 9% compared with December 31, 2025.")
     metrics = {metric.metric_id: metric for metric in extract_finance_metrics("MFC", text, contract)}
     assert metrics["total_client_assets"].value == 1.8 and metrics["total_client_assets"].unit == "CAD_TRILLION"
+
+
+MFC_Q4_RELEASE = (
+    "Manulife reports 2024 net income of $5.4 billion, core earnings of $7.2 billion and a dividend increase. "
+    "Key highlights for full year 2024 and the fourth quarter (\u201c4Q24\u201d) include: "
+    "\u2022 Core earnings3 of $7.2 billion in 2024, up 8% on a constant exchange rate basis4 from 2023. "
+    "Core earnings of $1.9 billion in 4Q24, up 6% from the fourth quarter of 2023 (\u201c4Q23\u201d) "
+    "\u2022 Net income attributed to shareholders of $5.4 billion in 2024, up $0.3 billion from 2023, "
+    "and $1.6 billion in 4Q24, in line with 4Q23."
+)
+
+
+def test_fourth_quarter_release_yields_the_quarter_not_the_full_year():
+    contract = load_insurer_contract(ROOT / "config")
+    values = {row.metric_id: row.value for row in extract_finance_metrics("MFC", MFC_Q4_RELEASE, contract, reporting_period="2024-Q4")}
+    assert values["core_earnings"] == 1.9
+    assert values["net_income"] == 1.6
+
+
+def test_headline_full_year_value_is_skipped_for_a_fourth_quarter():
+    contract = load_insurer_contract(ROOT / "config")
+    text = ("Manulife reports 2022 net income of $7.3 billion, core earnings of $6.2 billion, remittances of $6.9 billion. "
+            "Core earnings1 of $6.2 billion in 2022, down 7% on a constant exchange rate basis from 2021, and $1.7 billion in 4Q22.")
+    values = {row.metric_id: row.value for row in extract_finance_metrics("MFC", text, contract, reporting_period="2022-Q4")}
+    assert values["core_earnings"] == 1.7
+
+
+def test_value_after_another_metric_label_is_not_taken():
+    contract = load_insurer_contract(ROOT / "config")
+    mfc = ("delivering double-digit growth in core earnings1, APE sales2 and new business value2. Key highlights for the "
+           "third quarter of 2023 (\"3Q23\") include: \u2022 Net income attributed to shareholders of $1.0 billion "
+           "\u2022 Core earnings of $1.7 billion, up 28% on a constant exchange rate basis3 from 3Q22")
+    iag = ("iA Financial Group reports core earnings, with quarterly net income attributed to common shareholders of "
+           "$248 million. The Company recorded core earnings \u2020 of $236 million in the fourth quarter.")
+    mfc_values = {row.metric_id: row.value for row in extract_finance_metrics("MFC", mfc, contract, reporting_period="2023-Q3")}
+    iag_values = {row.metric_id: row.value for row in extract_finance_metrics("IAG", iag, contract, reporting_period="2023-Q4")}
+    assert mfc_values["core_earnings"] == 1.7
+    assert mfc_values["net_income"] == 1.0
+    assert iag_values["core_earnings"] == pytest.approx(0.236)
+    assert iag_values["net_income"] == pytest.approx(0.248)
+
+
+def test_fourth_quarter_table_row_is_kept_and_annual_eps_skipped():
+    contract = load_insurer_contract(ROOT / "config")
+    table = ("Full year results for 2024 compared with 2023 are discussed below. Q4 2024 Q3 2024 Q4 2023 2024 2023 "
+             "Net earnings $1,116 $859 $740 $3,940 $2,738 Earnings per share Base EPS4 $1.20 $1.14 $1.04 $4.50 $3.94")
+    annual = ("\u2022 Lifeco\u2019s annual base EPS4 of $3.455 declined 1.5% compared to 2021. "
+              "Base earnings per share (EPS) for the fourth quarter of 2022 of $0.96 increased from $0.89 a year ago.")
+    assert {row.metric_id: row.value for row in extract_finance_metrics("GWO", table, contract, reporting_period="2024-Q4")}["core_eps"] == 1.2
+    assert {row.metric_id: row.value for row in extract_finance_metrics("GWO", annual, contract, reporting_period="2022-Q4")}["core_eps"] == 0.96
+
+
+def test_digits_split_by_the_pdf_font_are_rejoined_for_per_share_values():
+    contract = load_insurer_contract(ROOT / "config")
+    text = "Earnings per share Base EPS2 $ 1 . 3 6 $ 1 . 2 0 $ 5 . 0 3 $ 4 . 5 0"
+    assert {row.metric_id: row.value for row in extract_finance_metrics("GWO", text, contract, reporting_period="2025-Q4")}["core_eps"] == 1.36

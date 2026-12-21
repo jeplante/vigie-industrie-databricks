@@ -8,11 +8,11 @@ import pandas as pd
 import streamlit as st
 from display import display_number, display_percentage, display_value
 from chat_service import ask, compact_context, deterministic_answer, fallback_answer
-from comparison_table import METRICS, comparison_html, expected_yoy_period, latest_quarter_period, rows_for_period
+from comparison_table import METRICS, QUARTER, YEAR_TO_DATE, comparison_html, expected_yoy_period, latest_quarter_period, rows_for_period, year_to_date_rows, ytd_label
 from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values
 from shared_ui import compact_header_html
-from life_view import LIFE, PNC, chosen_universe, company_cards, render_life_chat, render_life_news, universe_from_query
+from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe, company_cards, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
                            alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts,
                            render_sidebar, render_source_status, status_summary)
@@ -101,10 +101,12 @@ def _safe(call, default):
 
 # Two universes of equal standing; each page reads only its own published tables. The last one viewed is kept
 # in the URL, so reopening the App lands on it.
-universe = chosen_universe(
-    st.segmented_control("Univers", [LIFE, PNC], default=universe_from_query(st.query_params),
-                         key="industry_universe", label_visibility="collapsed"),
-    st.session_state.get("last_universe") or universe_from_query(st.query_params))
+universe_column, basis_column = st.columns([3, 2])
+with universe_column:
+    universe = chosen_universe(
+        st.segmented_control("Univers", [LIFE, PNC], default=universe_from_query(st.query_params),
+                             key="industry_universe", label_visibility="collapsed"),
+        st.session_state.get("last_universe") or universe_from_query(st.query_params))
 st.session_state["last_universe"] = universe
 st.query_params["univers"] = "dommages" if universe == PNC else "vie"
 if universe == PNC:
@@ -131,6 +133,15 @@ except Exception as exc:
 if not available_companies:
     st.info("Aucune compagnie n'est disponible dans les données publiées.")
     st.stop()
+
+# Quarter or year to date, on the same row as the universe; kept in the URL like the universe.
+with basis_column:
+    basis = chosen_basis(
+        st.segmented_control("Base", [QUARTER, YEAR_TO_DATE], default=basis_from_query(st.query_params),
+                             key="life_basis", label_visibility="collapsed"),
+        st.session_state.get("last_basis") or basis_from_query(st.query_params))
+st.session_state["last_basis"] = basis
+st.query_params["base"] = "cumul" if basis == YEAR_TO_DATE else "trimestre"
 
 all_rows = {company: company_rows(config, company) for company in available_companies}
 metrics = sorted({r["metric_id"] for rows in all_rows.values() for r in rows if r.get("metric_id")})
@@ -165,23 +176,25 @@ render_sidebar(st, sections, alerts)
 level, status_text = status_summary(finance_rows + news_rows, alerts)
 st.markdown(compact_header_html(LIFE, current_period, level, status_text), unsafe_allow_html=True)
 render_critical_alerts(st, alerts)
-st.markdown(comparison_html(current_rows), unsafe_allow_html=True)
-st.caption(f"Trimestre affiché : {display_value(current_period, 'indisponible')}, sans substitut d’un trimestre antérieur. "
-           "N/A : aucune valeur validée. Une variation n’est affichée que si le même trimestre de l’année précédente est disponible.")
+if basis == YEAR_TO_DATE:
+    ytd_history = {metric: _safe(lambda metric=metric: history(config, metric), []) for metric in ("core_earnings", "net_income")}
+    st.markdown(comparison_html(year_to_date_rows(current_rows, ytd_history, current_period), basis=YEAR_TO_DATE), unsafe_allow_html=True)
+    st.caption(f"Cumul {display_value(ytd_label(current_period), 'indisponible')} : résultats additionnés trimestre par trimestre, "
+               "N/A s’il manque un trimestre. BPA et ROE ne s’additionnent pas (N/A); LICAT et actifs en fin de période.")
+else:
+    st.markdown(comparison_html(current_rows), unsafe_allow_html=True)
+    st.caption(f"Trimestre affiché : {display_value(current_period, 'indisponible')}, sans substitut d’un trimestre antérieur. "
+               "N/A : aucune valeur validée. Une variation n’est affichée que si le même trimestre de l’année précédente est disponible.")
 
 history_tab, company_tab, news_tab, chat_tab, status_tab = st.tabs(
     ["Historique", "Par compagnie", "Actualités", "Questionner la Vigie", "État des sources"])
 with history_tab:
     if metrics:
-        left, right = st.columns([2, 1])
         default_metric = "core_earnings" if "core_earnings" in metrics else metrics[0]
-        with left:
-            selected_metric = st.selectbox(
-                "Indicateur", metrics, index=metrics.index(default_metric), key="history_metric"
-            )
-        with right:
-            additive = selected_metric in ADDITIVE_METRICS
-            basis = st.selectbox("Base", ["Trimestre", "Cumul annuel"], disabled=not additive, key="history_basis")
+        selected_metric = st.selectbox(
+            "Indicateur", metrics, index=metrics.index(default_metric), key="history_metric"
+        )
+        additive = selected_metric in ADDITIVE_METRICS
         try: rows = history(config, selected_metric)
         except Exception: rows = []
         if rows:
@@ -194,7 +207,7 @@ with history_tab:
                 st.info("Sélectionnez au moins un assureur pour afficher l’évolution historique.")
             else:
                 frame = pd.DataFrame([row for row in reviewed_rows if row["company_id"] in selected_companies]).sort_values(["company_id", "period_id"])
-                if basis == "Cumul annuel" and additive:
+                if basis == YEAR_TO_DATE and additive:
                     frame["display_value"] = year_to_date_values(frame.to_dict("records"))
                     st.caption("Cumul annuel : somme des valeurs trimestrielles depuis le début de chaque année. Après un trimestre absent ou masqué, le cumul de l’année est indiqué comme manquant.")
                 else: st.caption("Valeurs trimestrielles validées. Les ratios et actifs restent des valeurs de fin de trimestre.")
