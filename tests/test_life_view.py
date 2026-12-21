@@ -82,3 +82,30 @@ def test_basis_is_kept_in_the_url_and_survives_a_second_click():
     assert chosen_basis(None, YEAR_TO_DATE) == YEAR_TO_DATE
     assert chosen_basis(QUARTER, YEAR_TO_DATE) == QUARTER
     assert chosen_basis(None, None) == QUARTER
+
+
+def test_history_selector_shows_french_labels():
+    from comparison_table import metric_label
+    assert metric_label("core_earnings") == "Résultat des activités de base"
+    assert metric_label("licat_ratio") == "Ratio LICAT"
+    assert metric_label("assets_under_management") == "Actifs sous gestion"
+    assert metric_label("unknown_metric") == "unknown_metric"
+
+
+def test_company_table_follows_the_year_to_date_basis():
+    from comparison_table import QUARTER, YEAR_TO_DATE
+    from life_view import company_table
+    rows = [
+        {"metric_id": "core_earnings", "current_period_id": "2026-Q3", "previous_period_id": "2025-Q3", "current_value": 5.8, "change_pct": 0.0545, "direction": "up"},
+        {"metric_id": "licat_ratio", "current_period_id": "2026-Q3", "previous_period_id": "2025-Q3", "current_value": 136.0, "change_value": -2.0, "direction": "down"},
+    ]
+    ytd = {line["Indicateur"]: line for line in company_table(rows, "2026-Q3", YEAR_TO_DATE)}
+    assert ytd["Résultat des activités de base"]["Période"] == "T1–T3 2026"
+    assert ytd["Résultat des activités de base"]["Comparaison"] == "vs T1–T3 2025"
+    assert ytd["Résultat des activités de base"]["Variation annuelle"] == "+5.5 %"
+    assert ytd["BPA activités de base"]["Valeur"] == "N/A"
+    assert ytd["Ratio LICAT / solvabilité"]["Période"] == "2026-Q3"
+    assert ytd["Ratio LICAT / solvabilité"]["Variation annuelle"] == "-2.0 pp"
+    quarter = {line["Indicateur"]: line for line in company_table(rows, "2026-Q3", QUARTER)}
+    assert quarter["Résultat des activités de base"]["Période"] == "2026-Q3"
+    assert quarter["Résultat des activités de base"]["Comparaison"] == "vs 2025-Q3"

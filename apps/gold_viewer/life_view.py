@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Mapping
 
-from comparison_table import METRICS, QUARTER, YEAR_TO_DATE, _delta
+from comparison_table import METRICS, QUARTER, YEAR_TO_DATE, YEAR_TO_DATE_SUMMED, _delta, expected_yoy_period, ytd_label
 from display import display_number, display_value
 from news_filter import filter_articles, news_facets
 
@@ -50,6 +50,25 @@ def company_cards(st: Any, rows: list[dict[str, Any]], period: str | None) -> No
         delta = _delta(row, kind)[0] if row else "N/A"
         column.metric(label, display_number(row.get("current_value")) if row else "N/A",
                       None if delta == "N/A" else delta.split(" ", 1)[1])  # Streamlit draws its own arrow
+
+
+def company_table(rows: list[dict[str, Any]], period: str | None, basis: str = QUARTER) -> list[dict[str, str]]:
+    """One line per indicator for the company tab, with the comparison's delta and, year to date, its period."""
+    previous = expected_yoy_period(period)
+    lines = []
+    for selector, label, kind in METRICS:
+        metric_ids = (selector,) if isinstance(selector, str) else selector
+        row = next((candidate for metric_id in metric_ids for candidate in rows if candidate.get("metric_id") == metric_id), None)
+        summed = basis == YEAR_TO_DATE and bool(row) and row.get("metric_id") in YEAR_TO_DATE_SUMMED
+        delta = _delta(row, kind)[0] if row else "N/A"
+        lines.append({
+            "Indicateur": label,
+            "Période": ytd_label(period) if summed else str(period or "N/A"),
+            "Valeur": display_number(row.get("current_value")) if row else "N/A",
+            "Variation annuelle": "N/A" if delta == "N/A" else delta.split(" ", 1)[1],
+            "Comparaison": (f"vs {ytd_label(previous)}" if summed else f"vs {previous}") if previous else "N/A",
+        })
+    return lines
 
 
 def render_life_news(st: Any, articles: list[dict[str, Any]], key_prefix: str) -> None:

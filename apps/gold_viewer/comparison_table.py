@@ -37,6 +37,24 @@ HELP = {
     "Rendement des capitaux propres de base": "Rendement des capitaux propres de base, en pourcentage.",
 }
 
+# Readable names for the history selector; the comparison groups the capital and asset measures.
+METRIC_LABELS = {
+    "core_eps": "BPA activités de base",
+    "core_earnings": "Résultat des activités de base",
+    "net_income": "Résultat net",
+    "core_roe": "Rendement des capitaux propres de base",
+    "licat_ratio": "Ratio LICAT",
+    "solvency_ratio": "Ratio de solvabilité",
+    "assets_under_management": "Actifs sous gestion",
+    "assets_under_administration": "Actifs sous gestion et administration",
+    "total_client_assets": "Actifs totaux des clients",
+}
+
+
+def metric_label(metric_id: str) -> str:
+    return METRIC_LABELS.get(metric_id, metric_id)
+
+
 QUARTER_PATTERN = re.compile(r"^(?P<year>20[0-9]{2})-Q(?P<quarter>[1-4])$")
 
 QUARTER, YEAR_TO_DATE = "Trimestre", "Cumul annuel"
