@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+from statistics import median
 from typing import Any, Iterable
 
 from vigie_databricks.finance_discovery import financial_document_preference
@@ -20,6 +21,10 @@ REVIEWED_VARIANCE_STATUS = "validated_quarterly_reviewed_variance"
 REVIEWED_VARIANCES = {
     ("IAG", "net_income", "2024-Q3"): "officially_verified_variance_vs_2023-Q3",
 }
+
+
+# Flow metrics whose fourth quarter is screened against Q1-Q3 of the same year.
+ANNUAL_SCREEN_METRICS = {"core_earnings", "net_income", "core_eps"}
 
 
 VALUE_RANGES = {
@@ -136,6 +141,16 @@ def anomalous_observations(candidates: Iterable[dict[str, Any]]) -> dict[str, st
             suspicious = abs(current_value - previous_value) / abs(previous_value) > threshold
         if suspicious:
             anomalies[str(row["observation_id"])] = f"extreme_yoy_change_vs_{previous_period}"
+    # A fourth quarter holding the full year passes the same-quarter screen when every Q4 is annual: compare it with
+    # the first three quarters of its own year instead.
+    for row in rows:
+        period, metric_id = str(row["period_id"]), str(row["metric_id"])
+        if not period.endswith("-Q4") or metric_id not in ANNUAL_SCREEN_METRICS:
+            continue
+        quarters = [by_key.get((str(row["company_id"]), metric_id, f"{period[:4]}-Q{number}")) for number in (1, 2, 3)]
+        values = [abs(float(quarter["value"])) for quarter in quarters if quarter is not None]
+        if len(values) == 3 and median(values) > 0 and abs(float(row["value"])) >= 2.5 * median(values):
+            anomalies[str(row["observation_id"])] = "q4_value_looks_annual"
     return anomalies
 
 

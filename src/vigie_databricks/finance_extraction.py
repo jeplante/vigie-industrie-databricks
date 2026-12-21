@@ -27,6 +27,23 @@ VALUE_PATTERN = re.compile(
     rf"(?:(?P<prefix_currency>\$)\s*(?P<prefix_number>{NUMBER_PATTERN})(?:\s*(?P<prefix_scale>trillion|billion|million))?|(?P<suffix_number>{NUMBER_PATTERN})\s*(?P<suffix_unit>trillion|billion|million|T\$|G\$|M\$|\$|%))",
     re.IGNORECASE,
 )
+# A value that follows another earnings label belongs to that label (``core earnings, with quarterly net income
+# attributed to common shareholders of $248 million``): the history held net income as core earnings for MFC and IAG.
+FOREIGN_LABELS = {
+    "core_earnings": re.compile(r"net income|net earnings|reported earnings", re.IGNORECASE),
+    "net_income": re.compile(r"core earnings|underlying|base earnings", re.IGNORECASE),
+}
+# Fourth-quarter releases lead with the full year (``Manulife reports 2022 net income of $7.3 billion``,
+# ``Core earnings of $7.2 billion in 2024``); the quarter follows (``and $1.6 billion in 4Q24``).
+ANNUAL_SENTENCE = re.compile(r"\breports?\s+(?:its\s+)?20\d{2}\b|\bfull[- ]year\b|\bannual\s*$", re.IGNORECASE)
+ANNUAL_SUFFIX = re.compile(r"\s*in\s+(?:fiscal\s+)?20\d{2}\b(?!-)", re.IGNORECASE)
+CHANGE_PREFIX = re.compile(r"\b(?:up|down|increased|decreased|higher|lower)\s*$", re.IGNORECASE)
+
+
+def _sentence_before(text: str, position: int) -> str:
+    """Text of the current sentence before ``position``, at most 100 characters (tables have no full stops)."""
+    start = max(text.rfind(marker, 0, position) for marker in (". ", "\u2022", ": "))
+    return text[max(start, 0, position - 100):position]
 
 
 @dataclass(frozen=True)
@@ -57,7 +74,11 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
-def extract_finance_metrics(company_id: str, content: str, contract: InsurerContract) -> list[ExtractedMetric]:
+def extract_finance_metrics(
+    company_id: str, content: str, contract: InsurerContract, reporting_period: str | None = None
+) -> list[ExtractedMetric]:
+    """Deterministic KPI extraction; ``reporting_period`` ending in ``-Q4`` skips full-year values."""
+    fourth_quarter = bool(reporting_period and reporting_period.endswith("-Q4"))
     if company_id not in ALIASES or company_id not in contract.companies:
         raise ValueError("company_id has no configured extractor")
     parser = _TextExtractor(); parser.feed(content)
@@ -65,6 +86,8 @@ def extract_finance_metrics(company_id: str, content: str, contract: InsurerCont
     # Some older PDF fonts split a three-digit percentage at the hundreds
     # position (for example ``1 29%``). Repair only this narrow OCR shape.
     text = re.sub(r"(?<!\d)1\s+([0-9]{2})\s*%", r"1\1%", text)
+    # Some fonts space every character of a per-share amount (``$ 1 . 3 6``); rejoin only that shape.
+    text = re.sub(r"\$ ?(\d) \. (\d) (\d)(?![\d.,])", r"$\1.\2\3", text)
     extracted: list[ExtractedMetric] = []
     for metric_id, aliases in ALIASES[company_id].items():
         expected_unit = contract.metrics[metric_id].unit
@@ -109,9 +132,20 @@ def extract_finance_metrics(company_id: str, content: str, contract: InsurerCont
             alias_pattern = re.compile(alias_with_reference, re.IGNORECASE)
             found = False
             for alias_match in alias_pattern.finditer(text):
+                if fourth_quarter and ANNUAL_SENTENCE.search(_sentence_before(text, alias_match.start())):
+                    continue
                 window = text[alias_match.start():alias_match.end() + 180]
-                for value_match in VALUE_PATTERN.finditer(window, alias_match.end() - alias_match.start()):
+                alias_length = alias_match.end() - alias_match.start()
+                for value_match in VALUE_PATTERN.finditer(window, alias_length):
                     raw_match = window[:value_match.end()]
+                    foreign = FOREIGN_LABELS.get(metric_id)
+                    if foreign and foreign.search(raw_match[alias_length:value_match.start()]):
+                        break
+                    if fourth_quarter and (
+                        ANNUAL_SUFFIX.match(window, value_match.end())
+                        or CHANGE_PREFIX.search(raw_match[:value_match.start()])
+                    ):
+                        continue
                     number = value_match.group("prefix_number") or value_match.group("suffix_number")
                     source_unit = value_match.group("prefix_scale") or value_match.group("prefix_currency") or value_match.group("suffix_unit")
                     numeric = float(number.replace(" ", "").replace(",", "")) if re.fullmatch(r"\d{1,3}(?:[ ,]\d{3})+", number) else float(number.replace(",", "."))
