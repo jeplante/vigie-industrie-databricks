@@ -6,6 +6,10 @@ from statistics import median
 from typing import Any
 
 ADDITIVE_METRICS = {"core_earnings", "net_income", "new_business_value", "ape_sales"}
+# Spikes checked in the source report and confirmed quarterly: shown, never hidden (company, metric, period).
+REVIEWED_QUARTERLY_SPIKES = {
+    ("SLF", "net_income", "2024-Q3"): "Reported net income of $1,348 million (rapport T3 2024, revu le 2026-12-21)",
+}
 
 
 def flag_suspicious_history(rows: list[dict[str, Any]], metric_id: str, additive_metrics=ADDITIVE_METRICS) -> list[dict[str, Any]]:
@@ -29,6 +33,9 @@ def flag_suspicious_history(rows: list[dict[str, Any]], metric_id: str, additive
             value = row.get("value")
             baseline = median(neighbours) if neighbours else None
             suspicious = len(neighbours) == 2 and value not in (None, 0) and baseline not in (None, 0) and abs(float(value)) >= 2.5 * abs(float(baseline))
+            if suspicious and (row["company_id"], metric_id, row["period_id"]) in REVIEWED_QUARTERLY_SPIKES:
+                flagged.append(row | {"display_quality": "reviewed_quarterly", "display_value": value})
+                continue
             flagged.append(row | {"display_quality": "suspect_annual_like" if suspicious else "accepted", "display_value": None if suspicious else value})
     return sorted(flagged, key=lambda row: (row["period_id"], row["company_id"]))
 

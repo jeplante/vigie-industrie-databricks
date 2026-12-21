@@ -55,3 +55,11 @@ def test_year_to_date_is_missing_after_an_absent_or_masked_quarter():
         {"company_id": "MFC", "period_id": "2026-Q1", "display_value": 3.0},
     ]
     assert year_to_date_values(rows) == [3.0, 1.0, None, None, None, 3.0]
+
+
+def test_a_reviewed_quarterly_spike_stays_visible():
+    rows = [{"company_id": "SLF", "metric_id": "net_income", "period_id": period, "value": value}
+            for period, value in (("2024-Q2", 0.646), ("2024-Q3", 1.348), ("2024-Q4", 0.237))]
+    shown = {row["period_id"]: row for row in flag_suspicious_history(rows, "net_income")}
+    assert shown["2024-Q3"]["display_quality"] == "reviewed_quarterly"
+    assert shown["2024-Q3"]["display_value"] == 1.348

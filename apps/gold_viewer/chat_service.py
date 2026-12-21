@@ -50,7 +50,7 @@ def _chat_history(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for metric in sorted({row.get("metric_id") for row in history}):
         rows = [row for row in history if row.get("metric_id") == metric and row.get("value") is not None]
         kept += [{"company_id": row["company_id"], "metric_id": metric, "period_id": row["period_id"], "value": row["value"]}
-                 for row in flag_suspicious_history(rows, metric) if row["display_quality"] == "accepted"]
+                 for row in flag_suspicious_history(rows, metric) if row["display_quality"] != "suspect_annual_like"]
     kept.sort(key=lambda row: (row["period_id"], row["company_id"], row["metric_id"]), reverse=True)
     return kept[:MAX_HISTORY_OBSERVATIONS]
 

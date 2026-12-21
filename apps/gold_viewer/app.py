@@ -6,13 +6,13 @@ import logging
 import os
 import pandas as pd
 import streamlit as st
-from display import display_number, display_percentage, display_value
+from display import display_value
 from chat_service import ask, compact_context, deterministic_answer, fallback_answer
-from comparison_table import METRICS, QUARTER, YEAR_TO_DATE, comparison_html, expected_yoy_period, latest_quarter_period, rows_for_period, year_to_date_rows, ytd_label
+from comparison_table import QUARTER, YEAR_TO_DATE, comparison_html, metric_label, latest_quarter_period, rows_for_period, year_to_date_rows, ytd_label
 from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values
 from shared_ui import compact_header_html
-from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe, company_cards, render_life_chat, render_life_news, universe_from_query
+from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe, company_cards, company_table, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
                            alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts,
                            render_sidebar, render_source_status, status_summary)
@@ -178,10 +178,12 @@ st.markdown(compact_header_html(LIFE, current_period, level, status_text), unsaf
 render_critical_alerts(st, alerts)
 if basis == YEAR_TO_DATE:
     ytd_history = {metric: _safe(lambda metric=metric: history(config, metric), []) for metric in ("core_earnings", "net_income")}
-    st.markdown(comparison_html(year_to_date_rows(current_rows, ytd_history, current_period), basis=YEAR_TO_DATE), unsafe_allow_html=True)
+    shown_rows = year_to_date_rows(current_rows, ytd_history, current_period)
+    st.markdown(comparison_html(shown_rows, basis=YEAR_TO_DATE), unsafe_allow_html=True)
     st.caption(f"Cumul {display_value(ytd_label(current_period), 'indisponible')} : résultats additionnés trimestre par trimestre, "
                "N/A s’il manque un trimestre. BPA et ROE ne s’additionnent pas (N/A); LICAT et actifs en fin de période.")
 else:
+    shown_rows = current_rows
     st.markdown(comparison_html(current_rows), unsafe_allow_html=True)
     st.caption(f"Trimestre affiché : {display_value(current_period, 'indisponible')}, sans substitut d’un trimestre antérieur. "
                "N/A : aucune valeur validée. Une variation n’est affichée que si le même trimestre de l’année précédente est disponible.")
@@ -191,8 +193,9 @@ history_tab, company_tab, news_tab, chat_tab, status_tab = st.tabs(
 with history_tab:
     if metrics:
         default_metric = "core_earnings" if "core_earnings" in metrics else metrics[0]
+        metric_options = sorted(metrics, key=metric_label)
         selected_metric = st.selectbox(
-            "Indicateur", metrics, index=metrics.index(default_metric), key="history_metric"
+            "Indicateur", metric_options, index=metric_options.index(default_metric), key="history_metric", format_func=metric_label
         )
         additive = selected_metric in ADDITIVE_METRICS
         try: rows = history(config, selected_metric)
@@ -200,7 +203,7 @@ with history_tab:
         if rows:
             selected_companies = st.multiselect("Assureurs affichés", available_companies, default=available_companies, key="history_companies")
             reviewed_rows = flag_suspicious_history(rows, selected_metric)
-            suspect_count = sum(row["display_quality"] != "accepted" for row in reviewed_rows)
+            suspect_count = sum(row["display_quality"] == "suspect_annual_like" for row in reviewed_rows)
             if suspect_count:
                 st.warning(f"{suspect_count} point(s) historique(s) isolé(s) comme potentiellement annuels sont masqués du graphique en attendant validation. Les données sources ne sont pas modifiées.")
             if not selected_companies:
@@ -235,7 +238,7 @@ with company_tab:
     panels = st.tabs(available_companies)
     for company, panel in zip(available_companies, panels):
         with panel:
-            rows = current_rows[company]
+            rows = shown_rows[company]
             st.subheader(company)
             if not rows:
                 st.info(f"Aucun indicateur validé pour {display_value(current_period)}; les KPI sont indiqués N/A.")
@@ -244,19 +247,7 @@ with company_tab:
                 st.caption(f"Période : {document['reporting_period']} · Vérifié le {format_time(document['fetched_at'])}")
                 st.link_button("Consulter le rapport officiel ↗", document["source_url"], key=f"report-{company}")
             company_cards(st, rows, current_period)
-            table = []
-            for selector, label, _ in METRICS:
-                metric_ids = (selector,) if isinstance(selector, str) else selector
-                row = next((candidate for metric_id in metric_ids for candidate in rows if candidate.get("metric_id") == metric_id), None)
-                expected_period = expected_yoy_period(current_period)
-                has_yoy = bool(row and row.get("previous_period_id") == expected_period and row.get("change_pct") is not None)
-                table.append({
-                    "Indicateur": label,
-                    "Période": current_period,
-                    "Valeur": display_number(row.get("current_value")) if row else "N/A",
-                    "Variation annuelle": display_percentage(row.get("change_pct")) if has_yoy else "N/A",
-                    "Comparaison": f"vs {expected_period}" if expected_period else "N/A",
-                })
+            table = company_table(rows, current_period, basis)
             st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
             try: official_articles = company_news(config, company)
             except Exception: official_articles = []

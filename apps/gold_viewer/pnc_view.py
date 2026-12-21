@@ -261,7 +261,7 @@ def pnc_history_records(rows, metric, companies, cumulative=False):
     series = [dict(row) for row in rows if row.get("metric_id") == metric and row.get("company_id") in companies
               and row.get("value") is not None]
     reviewed = flag_suspicious_history(series, metric, SPIKE_CHECKED_METRICS)
-    masked = sum(row["display_quality"] != "accepted" for row in reviewed)
+    masked = sum(row["display_quality"] == "suspect_annual_like" for row in reviewed)
     reviewed.sort(key=lambda row: (row["company_id"], row["period_id"]))
     if cumulative and metric in ADDITIVE_METRICS:
         for row, total in zip(reviewed, year_to_date_values(reviewed)):
