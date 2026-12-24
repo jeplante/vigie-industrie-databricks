@@ -276,6 +276,7 @@ Constat du 2026-10-08 sur les tableaux et graphiques:
   puis `2026-Q1.yaml`: seules les observations absentes sont publiees, les autres sont « deja publiees ».
 - **Manuvie, actifs geres et administres (AUMA)**: aucun libelle n'etait configure. Depuis 0.10.19 l'extracteur vie lit
   « AUMA as at <date> was $X trillion » (14 rapports trimestriels 2022-2026 verifies; precision de Manulife: 0,1 T$).
+  Depuis 0.10.29, la valeur exacte vient du tableau et le T4 du rapport T1 suivant (`extract_prior_quarter_metrics`).
   Ordre de deploiement imperatif: passer **d'abord** `vigie-finance-live` au nouveau wheel (il publiera l'AUMA du trimestre
   courant au run suivant), **ensuite** le monitor (il attend desormais cet indicateur pour Manuvie). Historique: relancer
   l'extraction historique puis `vigie-finance-history-publish` avec le nouveau wheel.

@@ -30,7 +30,7 @@ def test_brand_registry_covers_both_universes():
 def test_format_value_single_convention():
     assert shared_ui.format_value(1.234, "billion") == "1.234 G$"
     assert shared_ui.format_value(94.25, "percent") == "94.2 %"
-    assert shared_ui.format_value(1.4, "assets", "total_client_assets") == "1.4 T$"
+    assert shared_ui.format_value(1.8255, "assets", "total_client_assets") == "1.83 T$"
     assert shared_ui.format_value(None, "billion") == "—"
 
 

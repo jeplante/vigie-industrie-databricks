@@ -10,7 +10,7 @@ from display import display_value
 from chat_service import ask, compact_context, deterministic_answer, fallback_answer
 from comparison_table import QUARTER, YEAR_TO_DATE, comparison_html, metric_label, latest_quarter_period, rows_for_period, year_to_date_rows, ytd_label
 from history_chart import history_spec
-from history_quality import flag_suspicious_history, year_to_date_values
+from history_quality import flag_suspicious_history, year_to_date_values, source_report_period
 from shared_ui import compact_header_html
 from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe, company_cards, company_table, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
@@ -215,7 +215,7 @@ with history_tab:
                     st.caption("Cumul annuel : somme des valeurs trimestrielles depuis le début de chaque année. Après un trimestre absent ou masqué, le cumul de l’année est indiqué comme manquant.")
                 else: st.caption("Valeurs trimestrielles validées. Les ratios et actifs restent des valeurs de fin de trimestre.")
                 source_urls = {(document["company_id"], document["reporting_period"]): document["source_url"] for document in available_document_periods}
-                frame["source_url"] = [source_urls.get((row.company_id, row.period_id)) for row in frame.itertuples()]
+                frame["source_url"] = [source_urls.get((row.company_id, source_report_period(row.company_id, selected_metric, row.period_id))) for row in frame.itertuples()]
                 documented = {(document["company_id"], document["reporting_period"]) for document in available_document_periods}
                 observed = {(row.company_id, row.period_id) for row in frame.itertuples() if pd.notna(row.display_value)}
                 pending = documented - observed

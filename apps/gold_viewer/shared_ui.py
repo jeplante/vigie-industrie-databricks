@@ -42,7 +42,7 @@ def brand_colour(company_id: str) -> str:
 def format_value(value: Any, kind: str, metric_id: str | None = None) -> str:
     """Single value convention for both universes (Slice 18 decision 2).
 
-    Amounts in CAD billions as `G$`, client-asset totals as `T$`, ratios and
+    Amounts in CAD billions as `G$`, client-asset totals as `T$` to two decimals, ratios and
     percentages to one decimal with `%`, per-share figures to two decimals.
     """
     if value is None:
@@ -53,7 +53,7 @@ def format_value(value: Any, kind: str, metric_id: str | None = None) -> str:
     if kind == "billion":
         return f"{number:,.3f} G$"
     if kind == "assets":
-        return f"{number:,.1f} T$" if metric_id == "total_client_assets" else f"{number:,.0f} G$"
+        return f"{number:,.2f} T$" if metric_id == "total_client_assets" else f"{number:,.0f} G$"
     return f"{number:.1f} %"
 
 

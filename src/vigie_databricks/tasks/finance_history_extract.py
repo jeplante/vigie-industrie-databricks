@@ -10,7 +10,7 @@ from pathlib import Path
 from databricks.sdk import WorkspaceClient
 from pyspark.sql import SparkSession
 
-from vigie_databricks.finance_extraction import extract_document_text, extract_finance_metrics
+from vigie_databricks.finance_extraction import extract_document_text, extract_finance_metrics, extract_prior_quarter_metrics
 from vigie_databricks.finance_history import REVIEW_STATUS, select_preferred_documents
 from vigie_databricks.insurer_contract import load_insurer_contract, parse_finance_observation_candidate
 
@@ -40,9 +40,13 @@ def main() -> None:
                 raise ValueError("raw size or provenance hash mismatch")
             text = extract_document_text(content, "application/pdf" if content.startswith(b"%PDF-") else doc["content_type"])
             extracted = extract_finance_metrics(company, text, contract, reporting_period=period)
-            coverage[company] += len(extracted)
-            for metric in extracted:
-                candidate = {"observation_id": f"{company}-{period}-{metric.metric_id}", "company_id": company, "period_id": period, "metric_id": metric.metric_id, "value": metric.value, "unit": metric.unit, "source_url": doc["source_url"], "source_document_hash": doc["content_hash"], "quality_status": "candidate"}
+            dated = [(period, metric) for metric in extracted]
+            prior_period = f"{int(period[:4]) - 1}-Q4"
+            if prior_period >= args.start_period:
+                dated += [(prior_period, metric) for metric in extract_prior_quarter_metrics(company, text, contract, period)]
+            coverage[company] += len(dated)
+            for metric_period, metric in dated:
+                candidate = {"observation_id": f"{company}-{metric_period}-{metric.metric_id}", "company_id": company, "period_id": metric_period, "metric_id": metric.metric_id, "value": metric.value, "unit": metric.unit, "source_url": doc["source_url"], "source_document_hash": doc["content_hash"], "quality_status": "candidate"}
                 try:
                     parse_finance_observation_candidate(candidate, contract); status = REVIEW_STATUS
                 except ValueError as exc:

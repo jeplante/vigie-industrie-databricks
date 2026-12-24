@@ -63,3 +63,12 @@ def test_a_reviewed_quarterly_spike_stays_visible():
     shown = {row["period_id"]: row for row in flag_suspicious_history(rows, "net_income")}
     assert shown["2024-Q3"]["display_quality"] == "reviewed_quarterly"
     assert shown["2024-Q3"]["display_value"] == 1.348
+
+
+def test_manulife_december_total_links_to_the_first_quarter_report():
+    from history_quality import source_report_period
+
+    assert source_report_period("MFC", "total_client_assets", "2025-Q4") == "2026-Q1"
+    assert source_report_period("MFC", "total_client_assets", "2026-Q1") == "2026-Q1"
+    assert source_report_period("MFC", "net_income", "2025-Q4") == "2025-Q4"
+    assert source_report_period("GWO", "total_client_assets", "2025-Q4") == "2025-Q4"

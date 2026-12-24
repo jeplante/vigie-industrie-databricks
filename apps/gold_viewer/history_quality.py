@@ -65,3 +65,15 @@ def year_to_date_values(rows: list[dict[str, Any]]) -> list[float | None]:
         totals[key] = (quarter, running)
         values[index] = running
     return values
+
+
+# Values the quarter's own report does not state: Manulife's December total is read in the next first-quarter report
+# (``PRIOR_QUARTER_METRICS`` in ``vigie_databricks.finance_extraction``).
+REPORTED_NEXT_QUARTER = {("MFC", "total_client_assets")}
+
+
+def source_report_period(company_id: str, metric_id: str, period_id: str) -> str:
+    """Period of the official report that states this value."""
+    if (company_id, metric_id) in REPORTED_NEXT_QUARTER and period_id.endswith("-Q4"):
+        return f"{int(period_id[:4]) + 1}-Q1"
+    return period_id
