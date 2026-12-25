@@ -158,7 +158,7 @@ def pnc_sources(
         if mine:
             ends = sorted({str(row.get("period_end")) for row in mine})
             basis = "Fiscal" if any(row.get("calendar_basis") == "fiscal" for row in mine) else "Civil"
-            rows.append(SourceRow(company, "ok", f"{current_period} · {len(mine)} KPI · clôture {', '.join(ends)} · {basis}"))
+            rows.append(SourceRow(company, "ok", f"{mine[0].get('period_id') or current_period} · {len(mine)} KPI · clôture {', '.join(ends)} · {basis}"))
             continue
         earlier = sorted({str(row.get("period_id")) for row in history if row.get("company_id") == company})
         if current_period is None:

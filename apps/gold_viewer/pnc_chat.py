@@ -13,6 +13,7 @@ import unicodedata
 from typing import Any, Iterable, Mapping
 
 from chat_intents import asks_for_explanation, question_intent
+from pnc_data import current_pnc_rows
 from pnc_yoy import pnc_yoy, prior_year_period, prior_year_row
 from shared_ui import format_value
 
@@ -27,7 +28,8 @@ NOTES = (
     "Aviva Canada publie des résultats semestriels: aucun ratio combiné trimestriel canadien isolé hors T1 n'est validé; il reste N/A.",
     "TD Insurance: le rapport de TD présente un segment combiné Gestion de patrimoine et Assurance; seuls les indicateurs d'assurance validés sont publiés.",
     "Intact et Definity sont consolidés; Aviva Canada et TD Insurance sont des segments: périmètres non comparables.",
-    "Les trimestres de TD sont fiscaux (le T2 se termine le 30 avril); ceux des autres assureurs suivent le calendrier civil.",
+    "Les trimestres de TD sont fiscaux (le T2 se termine le 30 avril); ceux des autres assureurs suivent le calendrier civil. Pour comparer le dernier trimestre, "
+    "prendre le trimestre de TD dont la clôture est la plus proche (T4 fiscal au 31 octobre avec T3 civil au 30 septembre).",
     "Le résultat net opérationnel est une mesure non-IFRS propre à chaque assureur.",
 )
 LABELS = {
@@ -125,9 +127,20 @@ def _gap_answer(normalized: str, context: Mapping[str, Any]) -> dict[str, Any] |
     return None
 
 
-def _citations(companies: list[str], selected: Mapping[str, Mapping[str, Any]], context: Mapping[str, Any], period: str) -> list[dict[str, str]]:
-    urls = _report_urls(context, period)
-    return [{"label": f"Rapport officiel {company}", "url": urls[company]} for company in companies if company in selected and urls.get(company)][:4]
+def _citations(companies: list[str], selected: Mapping[str, Mapping[str, Any]], context: Mapping[str, Any]) -> list[dict[str, str]]:
+    urls = {company: _report_urls(context, row["period_id"]).get(company) for company, row in selected.items()}
+    return [{"label": f"Rapport officiel {company}", "url": urls[company]} for company in companies if urls.get(company)][:4]
+
+
+def _used(metric_id: str, companies: Iterable[str], selected: Mapping[str, Mapping[str, Any]]) -> list[dict[str, str]]:
+    return [{"company_id": company, "metric_id": metric_id, "period_id": selected[company]["period_id"]}
+            for company in companies if company in selected]
+
+
+def _closing(row: Mapping[str, Any], period: str) -> str:
+    """Closing date and calendar, with the issuer's own quarter when it differs from the one in the heading."""
+    own = f"{row['period_id']}, " if row["period_id"] != period else ""
+    return f"({own}clôture {row.get('period_end')}, {_basis(row)})"
 
 
 def _variation_answer(metric_id: str, period: str, companies: list[str], selected: Mapping[str, Mapping[str, Any]], context: Mapping[str, Any], kind: str) -> dict[str, Any]:
@@ -145,10 +158,11 @@ def _variation_answer(metric_id: str, period: str, companies: list[str], selecte
             lines.append(f"{company} : variation annuelle N/A (le même trimestre de l’année précédente n’est pas disponible avec la même base de calendrier)")
         else:
             text, symbol, prior_period = yoy
-            lines.append(f"{company} : {format_value(row.get('value'), kind)} vs {format_value(prior.get('value'), kind)} en {prior_period} ({symbol} {text})")
-    used = [{"company_id": company, "metric_id": metric_id, "period_id": period} for company in companies if company in selected]
+            own = f" ({row['period_id']})" if row["period_id"] != period else ""
+            lines.append(f"{company}{own} : {format_value(row.get('value'), kind)} vs {format_value(prior.get('value'), kind)} en {prior_period} ({symbol} {text})")
+    used = _used(metric_id, companies, selected)
     return {"answer": f"Variation annuelle — {LABELS[metric_id]} {period} : " + "; ".join(lines) + ".",
-            "citations": _citations(companies, selected, context, period), "used_kpis": used,
+            "citations": _citations(companies, selected, context), "used_kpis": used,
             "caveat": "Variation calculée seulement contre le même trimestre de l’année précédente et la même base de calendrier; neutre quant à ce qui est favorable. Ce n’est pas un conseil financier."}
 
 
@@ -156,12 +170,12 @@ def _ranking_answer(metric_id: str, period: str, companies: list[str], selected:
     """Issuers ordered by published value; for a ratio the lowest comes first because it is the most favourable."""
     ratio = metric_id in RATIOS
     present = sorted((company for company in companies if company in selected), key=lambda company: float(selected[company]["value"]), reverse=not ratio)
-    parts = [f"{company} : {format_value(selected[company].get('value'), kind)} (clôture {selected[company].get('period_end')}, {_basis(selected[company])})" for company in present]
+    parts = [f"{company} : {format_value(selected[company].get('value'), kind)} {_closing(selected[company], period)}" for company in present]
     parts += [f"{company} : N/A (aucune valeur validée)" for company in companies if company not in selected]
     order = "du plus favorable (le plus bas) au moins favorable" if ratio else "du plus élevé au plus bas"
-    used = [{"company_id": company, "metric_id": metric_id, "period_id": period} for company in present]
+    used = _used(metric_id, present, selected)
     return {"answer": f"{LABELS[metric_id]} {period}, {order} — " + "; ".join(parts) + ".",
-            "citations": _citations(companies, selected, context, period), "used_kpis": used,
+            "citations": _citations(companies, selected, context), "used_kpis": used,
             "caveat": "Clôtures, calendriers et périmètres différents selon l’assureur; ce classement n’est pas un conseil financier."}
 
 
@@ -182,11 +196,15 @@ def deterministic_answer(question: str, context: Mapping[str, Any]) -> dict[str,
         year = period_match.group(1) or period_match.group(4)
         quarter = period_match.group(2) or period_match.group(3)
         period = f"{year}-Q{quarter}"
-    else:
-        period = max((row["period_id"] for row in observations), default=None)
+        current = [row for row in observations if row.get("period_id") == period]
+    else:  # same quarters as the comparison table: TD's label can run ahead of the calendar issuers
+        period, current = current_pnc_rows(observations)
     companies = [company for company, aliases in COMPANY_ALIASES.items() if any(_mentions(normalized, alias) for alias in aliases)]
     companies = companies or list(COMPANY_NAMES)
-    selected = {row["company_id"]: row for row in observations if row.get("period_id") == period}
+    selected = {row["company_id"]: row for row in current if row["company_id"] in companies}
+    own_periods = {row["period_id"] for row in selected.values()}
+    if len(own_periods) == 1:
+        period = own_periods.pop()
     if not period or not any(company in selected for company in companies):
         return {"answer": "Aucune valeur publiée ne correspond à cette période, à cet indicateur et à ces assureurs.", "citations": [],
                 "caveat": "N/A signifie qu'aucune valeur validée n'est publiée pour ce trimestre."}
@@ -200,16 +218,15 @@ def deterministic_answer(question: str, context: Mapping[str, Any]) -> dict[str,
     for company in companies:
         row = selected.get(company)
         if row:
-            parts.append(f"{company} : {format_value(row.get('value'), kind)} (clôture {row.get('period_end')}, {_basis(row)})")
+            parts.append(f"{company} : {format_value(row.get('value'), kind)} {_closing(row, period)}")
         else:
             parts.append(f"{company} : N/A (aucune valeur validée)")
-    urls = _report_urls(context, period)
-    citations = [{"label": f"Rapport officiel {company}", "url": urls[company]} for company in companies if company in selected and urls.get(company)]
-    used = [{"company_id": company, "metric_id": metric_id, "period_id": period} for company in companies if company in selected]
+    citations = _citations(companies, selected, context)
+    used = _used(metric_id, companies, selected)
     caveat = "Réponse déterministe fondée sur les valeurs publiées; clôtures et périmètres différents selon l'assureur; ce n'est pas un conseil financier."
     if metric_id in RATIOS and len(used) > 1:
         caveat = "Un ratio plus bas est plus favorable. " + caveat
-    return {"answer": f"{LABELS[metric_id]} {period} — " + "; ".join(parts) + ".", "citations": citations[:4], "used_kpis": used, "caveat": caveat}
+    return {"answer": f"{LABELS[metric_id]} {period} — " + "; ".join(parts) + ".", "citations": citations, "used_kpis": used, "caveat": caveat}
 
 
 def fallback_answer(context: Mapping[str, Any]) -> dict[str, Any]:
