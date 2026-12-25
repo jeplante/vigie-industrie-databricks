@@ -159,7 +159,7 @@ Principes :
 - 0.10.29 (deploye le 2026-12-25; 53 valeurs MFC precisees, 4 ajoutees) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
   du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
 - P&C : le tableau et le clavardage montrent le trimestre fiscal de TD dont la cloture est la plus proche du trimestre civil
-  de reference, au plus 45 jours apres (`current_pnc_rows`) : T4 2026 (31 octobre) avec T3 2026 civil (code du 2026-12-25);
+  de reference, au plus 45 jours apres (`current_pnc_rows`) : T4 2026 (31 octobre) avec T3 2026 civil (en production le 2026-12-25, App 52b25bac375e);
 - donnee de test `IAG-2026-AN-assets_under_management` (250 G$, issue de `tests/fixtures`) supprimee le 2026-12-25 de
   Bronze (version precedente 139) et Silver (131); elle n'etait ni dans Gold ni dans l'App.
 
