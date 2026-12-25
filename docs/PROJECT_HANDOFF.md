@@ -111,12 +111,12 @@ Principes :
 
 | Job | ID | Schedule | Wheel | Taches |
 |---|---|---|---|---|
-| vigie-finance-live | `319208446632488` | 06:15 quotidien | 0.10.28 | `finance_live` |
+| vigie-finance-live | `319208446632488` | 06:15 quotidien | 0.10.29 | `finance_live` |
 | vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.27 | `pnc_news` -> `pnc_acquire` |
 | vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.23 | `app_start` |
 | vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.23 | `operations_monitor` |
 | vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.24 | `official_news` -> `editorial_news` |
-| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.28 | `finance_history_extract` -> `finance_history_publish` |
+| vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.29 | `finance_history_extract` -> `finance_history_publish` |
 
 - Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
 - Les wheels sont versionnes et jamais ecrases, dans `vigie_databricks_finance/` (vie et monitor) et
@@ -156,7 +156,7 @@ Principes :
 - l'extraction Finance recoit la periode : dans un T4, une valeur annuelle est ignoree, et une valeur placee apres le
   libelle d'un autre resultat n'est pas retenue; la publication de l'historique rejette un T4 >= 2,5 x la mediane
   T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
-- 0.10.29 (code pret, non deploye au 2026-12-24) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
+- 0.10.29 (deploye le 2026-12-25; 53 valeurs MFC precisees, 4 ajoutees) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
   du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
 
 ## 6. Sources

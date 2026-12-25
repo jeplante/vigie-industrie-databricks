@@ -27,6 +27,6 @@
 
 ## Verification hors ligne (76 rapports conserves)
 
-- 452 valeurs avant, 456 apres; 57 valeurs MFC precisees, 4 ajoutees, aucune autre modifiee.
+- 452 valeurs avant, 456 apres; 53 valeurs MFC precisees, 4 ajoutees, aucune autre modifiee.
 - Les quatre trimestres du resultat net et du resultat de base egalent les totaux annuels publies, 2022 a 2025.
 - 456 valeurs validees, aucune periode incomplete; seule anomalie : iA 2024-Q3, deja revue.
