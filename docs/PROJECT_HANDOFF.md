@@ -156,6 +156,8 @@ Principes :
 - l'extraction Finance recoit la periode : dans un T4, une valeur annuelle est ignoree, et une valeur placee apres le
   libelle d'un autre resultat n'est pas retenue; la publication de l'historique rejette un T4 >= 2,5 x la mediane
   T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
+- 0.10.29 (code pret, non deploye au 2026-12-24) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
+  du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
 
 ## 6. Sources
 

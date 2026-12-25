@@ -38,6 +38,27 @@ FOREIGN_LABELS = {
 ANNUAL_SENTENCE = re.compile(r"\breports?\s+(?:its\s+)?20\d{2}\b|\bfull[- ]year\b|\bannual\s*$", re.IGNORECASE)
 ANNUAL_SUFFIX = re.compile(r"\s*in\s+(?:fiscal\s+)?20\d{2}\b(?!-)", re.IGNORECASE)
 CHANGE_PREFIX = re.compile(r"\b(?:up|down|increased|decreased|higher|lower)\s*$", re.IGNORECASE)
+# Manulife rounds these amounts in prose (``$1.1 billion``, ``$1.7 trillion``) and states them exactly in its tables:
+# ``Net income attributed to shareholders1 $ 1,147 $ 485`` (millions) and ``Total assets under management and
+# administration ($ billions)(3),(4) 1,705.3 1,704.4 1,603.1``. Some fonts split ``attrib uted``.
+_REFERENCES = r"(?:\d|\(\d+\)|,)*"
+MFC_TOTAL_AUMA_LABEL = "Total assets under management and administration"
+_MFC_AUMA_ROW = MFC_TOTAL_AUMA_LABEL + r"\s*\(\$\s?billions\)" + _REFERENCES
+MFC_TABLE_ROWS = {
+    "net_income": (re.compile(
+        r"net income(?: \(loss\))? attrib ?uted to shareholders" + _REFERENCES
+        + r"(?: / Transitional)? \$ ?(?P<number>\d{1,3}(?:,\d{3})*)(?= \$)", re.IGNORECASE), "million"),
+    "core_earnings": (re.compile(
+        r"core earnings" + _REFERENCES + r" \$ ?(?P<number>\d{1,3}(?:,\d{3})*)(?= \$)", re.IGNORECASE), "million"),
+    # A few reports are read column by column: the current quarter is still the first amount above 1,000 billion.
+    "total_client_assets": (re.compile(
+        _MFC_AUMA_ROW + r".{0,1500}?(?<![\d,.])(?P<number>\d,\d{3}\.\d)(?!\d)", re.IGNORECASE), "billion"),
+}
+_MFC_AUMA_COLUMNS = re.compile(
+    _MFC_AUMA_ROW + r" (?P<current>[\d,]+\.\d) (?P<previous>[\d,]+\.\d) (?P<year_ago>[\d,]+\.\d)", re.IGNORECASE)
+_QUARTER_HEADERS = re.compile(r"(?:\b[1-4]Q\d{2}\b ?){2,}")
+# Metrics whose fourth quarter is published only in the next first-quarter report (Manulife's Q4 release has no total).
+PRIOR_QUARTER_METRICS = {("MFC", "total_client_assets"): MFC_TOTAL_AUMA_LABEL}
 
 
 def _sentence_before(text: str, position: int) -> str:
@@ -74,6 +95,57 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data)
 
 
+def _normalized_text(content: str) -> str:
+    parser = _TextExtractor(); parser.feed(content)
+    text = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
+    # Some older PDF fonts split a three-digit percentage at the hundreds
+    # position (for example ``1 29%``). Repair only this narrow OCR shape.
+    text = re.sub(r"(?<!\d)1\s+([0-9]{2})\s*%", r"1\1%", text)
+    # Some fonts space every character of a per-share amount (``$ 1 . 3 6``); rejoin only that shape.
+    return re.sub(r"\$ ?(\d) \. (\d) (\d)(?![\d.,])", r"$\1.\2\3", text)
+
+
+def _rounding_tolerance(metric: ExtractedMetric) -> float:
+    """Half a unit of the last digit the prose states, in the metric's unit (``$1.1 billion`` -> 0.05)."""
+    stated = list(VALUE_PATTERN.finditer(metric.raw_value))[-1]
+    number = stated.group("prefix_number") or stated.group("suffix_number")
+    unit = stated.group("prefix_scale") or stated.group("prefix_currency") or stated.group("suffix_unit")
+    decimals = len(number.rpartition(".")[2]) if "." in number else 0
+    return 0.5 * 10.0 ** -decimals * (_normalized_value("1", unit, metric.unit) or 0.0) + 1e-9
+
+
+def _exact_table_metric(metric: ExtractedMetric, text: str) -> ExtractedMetric:
+    """Replace a rounded prose amount by the exact table amount that rounds to it; otherwise keep the prose."""
+    pattern, unit = MFC_TABLE_ROWS[metric.metric_id]
+    tolerance = _rounding_tolerance(metric)
+    for row in pattern.finditer(text):
+        value = _normalized_value(row.group("number"), unit, metric.unit)
+        if value is not None and abs(value - metric.value) <= tolerance:
+            # The prose stays in the context: it carries the label checked before publication.
+            context = f"{row.group(0)[:120]} … {row.group('number')} | {metric.context}"[:500]
+            return ExtractedMetric(metric.metric_id, value, metric.unit, row.group(0), context)
+    return metric
+
+
+def extract_prior_quarter_metrics(
+    company_id: str, content: str, contract: InsurerContract, reporting_period: str
+) -> list[ExtractedMetric]:
+    """Fourth-quarter values that only the following first-quarter report states (its second column)."""
+    if (company_id, "total_client_assets") not in PRIOR_QUARTER_METRICS or not reporting_period.endswith("-Q1"):
+        return []
+    text = _normalized_text(content)
+    row = _MFC_AUMA_COLUMNS.search(text)
+    if row is None:
+        return []
+    year = int(reporting_period[2:4])
+    headers = _QUARTER_HEADERS.findall(text[max(0, row.start() - 4000):row.start()])
+    if not headers or headers[-1].split() != [f"1Q{year:02d}", f"4Q{year - 1:02d}", f"1Q{year - 1:02d}"]:
+        return []
+    unit = contract.metrics["total_client_assets"].unit
+    value = _normalized_value(row.group("previous"), "billion", unit)
+    return [] if value is None else [ExtractedMetric("total_client_assets", value, unit, row.group(0), row.group(0)[:500])]
+
+
 def extract_finance_metrics(
     company_id: str, content: str, contract: InsurerContract, reporting_period: str | None = None
 ) -> list[ExtractedMetric]:
@@ -81,13 +153,7 @@ def extract_finance_metrics(
     fourth_quarter = bool(reporting_period and reporting_period.endswith("-Q4"))
     if company_id not in ALIASES or company_id not in contract.companies:
         raise ValueError("company_id has no configured extractor")
-    parser = _TextExtractor(); parser.feed(content)
-    text = re.sub(r"\s+", " ", " ".join(parser.parts)).strip()
-    # Some older PDF fonts split a three-digit percentage at the hundreds
-    # position (for example ``1 29%``). Repair only this narrow OCR shape.
-    text = re.sub(r"(?<!\d)1\s+([0-9]{2})\s*%", r"1\1%", text)
-    # Some fonts space every character of a per-share amount (``$ 1 . 3 6``); rejoin only that shape.
-    text = re.sub(r"\$ ?(\d) \. (\d) (\d)(?![\d.,])", r"$\1.\2\3", text)
+    text = _normalized_text(content)
     extracted: list[ExtractedMetric] = []
     for metric_id, aliases in ALIASES[company_id].items():
         expected_unit = contract.metrics[metric_id].unit
@@ -169,6 +235,8 @@ def extract_finance_metrics(
                     break
             if found:
                 break
+    if company_id == "MFC":
+        return [_exact_table_metric(metric, text) if metric.metric_id in MFC_TABLE_ROWS else metric for metric in extracted]
     return extracted
 
 

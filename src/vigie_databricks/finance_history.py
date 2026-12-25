@@ -8,7 +8,7 @@ from statistics import median
 from typing import Any, Iterable
 
 from vigie_databricks.finance_discovery import financial_document_preference
-from vigie_databricks.finance_extraction import ALIASES, EXPECTED_METRICS
+from vigie_databricks.finance_extraction import ALIASES, EXPECTED_METRICS, PRIOR_QUARTER_METRICS
 from vigie_databricks.insurer_contract import InsurerContract, parse_finance_observation_candidate
 
 
@@ -54,6 +54,16 @@ def select_preferred_documents(documents: Iterable[dict[str, Any]]) -> dict[tupl
     return {key: value[1] for key, value in selected.items()}
 
 
+def _reported_one_quarter_later(candidate: dict[str, Any], document: dict[str, Any]) -> bool:
+    """A fourth-quarter value read in the first-quarter report that follows, for the listed metrics only."""
+    period = str(candidate.get("period_id") or "")
+    return (
+        (candidate.get("company_id"), candidate.get("metric_id")) in PRIOR_QUARTER_METRICS
+        and period.endswith("-Q4")
+        and document.get("reporting_period") == f"{int(period[:4]) + 1}-Q1"
+    )
+
+
 def validate_historical_candidate(
     candidate: dict[str, Any], document: dict[str, Any] | None, contract: InsurerContract | None = None
 ) -> tuple[str, str | None]:
@@ -73,7 +83,7 @@ def validate_historical_candidate(
         return "rejected", "source_document_disallowed"
     checks = {
         "company_id": candidate.get("company_id") == document.get("company_id"),
-        "reporting_period": period == document.get("reporting_period"),
+        "reporting_period": period == document.get("reporting_period") or _reported_one_quarter_later(candidate, document),
         "content_hash": candidate.get("source_document_hash") == document.get("content_hash"),
         "source_url": candidate.get("source_url") == document.get("source_url"),
     }
@@ -97,6 +107,8 @@ def validate_historical_candidate(
             return "rejected", "metric_value_out_of_range"
     context = str(candidate.get("context") or "")
     aliases = ALIASES.get(company_id, {}).get(metric_id, ())
+    if period != document.get("reporting_period"):
+        aliases = (PRIOR_QUARTER_METRICS[company_id, metric_id],)
     if not context or not any(re.search(re.escape(alias), context, re.IGNORECASE) for alias in aliases):
         return "rejected", "metric_context_missing_alias"
     return VALIDATED_STATUS, None
