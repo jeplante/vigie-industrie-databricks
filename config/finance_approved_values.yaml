@@ -1,0 +1,7 @@
+# Valeurs vie confirmees dans le rapport officiel alors que le controle automatique les bloque (value_checks.py).
+# Seule la valeur exacte inscrite ici est liberee. Exemple :
+#   - observation_id: IAG-2025-Q4-net_income
+#     value: 0.5
+#     approved_on: 2026-12-25
+#     reason: confirmee a la page 3 du rapport
+approved_values: []

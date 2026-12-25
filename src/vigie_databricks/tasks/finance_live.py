@@ -18,6 +18,10 @@ from vigie_databricks.finance_storage import enforce_finance_retention, load_fin
 from vigie_databricks.gold import load_gold_observations
 from vigie_databricks.insurer_contract import load_insurer_contract
 from vigie_databricks.silver import load_silver_observations
+from vigie_databricks.value_checks import load_approved_values, split_suspicious
+
+BLOCKED_SCHEMA = ("observation_id string,company_id string,metric_id string,period_id string,value double,unit string,"
+                  "source_url string,source_document_hash string,reason string,run_id string,observed_at timestamp")
 
 
 def _arguments() -> argparse.Namespace:
@@ -28,11 +32,19 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--silver-object", required=True)
     parser.add_argument("--gold-object", required=True)
     parser.add_argument("--audit-object", required=True)
+    parser.add_argument("--blocked-object", default="workspace.vigie.finance_blocked_observations")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--dry-run", choices=("true", "false"), default="true")
     parser.add_argument("--ai-fallback", choices=("true", "false"), default="true")
     parser.add_argument("--ai-model", default="")
     return parser.parse_args()
+
+
+def _replace_blocked(spark: SparkSession, target: str, blocked: list[dict]) -> None:
+    """Replaced at each complete run: a value fixed, approved or superseded leaves the table."""
+    fields = [field.split(" ")[0] for field in BLOCKED_SCHEMA.split(",")]
+    rows = [tuple(row.get(field) for field in fields) for row in blocked]
+    spark.createDataFrame(rows, BLOCKED_SCHEMA).write.format("delta").mode("overwrite").saveAsTable(target)
 
 
 def main() -> None:
@@ -74,6 +86,9 @@ def main() -> None:
 
     result = acquire_live_finance(contract, prior, persist_raw=not dry_run, ai_fallback=ai_fallback)
     all_sources = result.sources_succeeded == len(contract.financial_sources)
+    prior_published = [row.asDict(recursive=True) for row in spark.table(args.bronze_object).collect()] if spark.catalog.tableExists(args.bronze_object) else []
+    # A value implausible against the issuer's history is withheld alone: the App keeps the last reliable one.
+    publishable, blocked = split_suspicious(result.candidates, prior_published, load_approved_values(Path(args.config_directory)))
     audit = {
         "run_id": args.run_id, "observed_at": datetime.now(UTC),
         "source_mode": "live_dry_run" if dry_run else "live",
@@ -99,6 +114,7 @@ def main() -> None:
                 for document in result.documents
             ],
             "candidates": list(result.candidates),
+            "blocked": blocked,
         }
         print(json.dumps({
             "status": "validated" if all_sources else "failed",
@@ -114,12 +130,12 @@ def main() -> None:
     if not all_sources:
         upsert_finance_run_audit(spark, args.audit_object, audit)
         raise ValueError("Live Finance gate failed; last-known-good publication preserved")
-    prior_published = [row.asDict(recursive=True) for row in spark.table(args.bronze_object).collect()] if spark.catalog.tableExists(args.bronze_object) else []
-    publication = publish_finance_candidates(list(result.candidates), prior_published, contract)
+    publication = publish_finance_candidates(publishable, prior_published, contract)
     if publication.quality_status != "current":
         audit["quality_status"] = "stale"; upsert_finance_run_audit(spark, args.audit_object, audit)
         raise ValueError("Live Finance candidates rejected; last-known-good publication preserved")
     try:
+        _replace_blocked(spark, args.blocked_object, [{**row, "run_id": args.run_id, "observed_at": audit["observed_at"]} for row in blocked])
         bronze = load_bronze_observations(spark, publication.observations, args.bronze_object)
         silver = load_silver_observations(spark, args.bronze_object, args.silver_object)
         if silver.reconciliation_delta != 0:
@@ -132,4 +148,4 @@ def main() -> None:
         audit["quality_status"] = "stale"; upsert_finance_run_audit(spark, args.audit_object, audit)
         raise
     audit["quality_status"] = "current"; upsert_finance_run_audit(spark, args.audit_object, audit)
-    print(json.dumps({"status": "success", "audit": audit, "bronze": asdict(bronze), "silver": asdict(silver), "gold": asdict(gold)}, default=str, sort_keys=True))
+    print(json.dumps({"status": "success", "audit": audit, "blocked": blocked, "bronze": asdict(bronze), "silver": asdict(silver), "gold": asdict(gold)}, default=str, sort_keys=True))

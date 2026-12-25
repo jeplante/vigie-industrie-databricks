@@ -15,7 +15,7 @@ from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values
 from news_filter import filter_articles, news_facets
 from pnc_yoy import favourability, kind_of as _kind, pnc_yoy, prior_year_period as _prior_year_period
-from source_status import (SidebarSection, alert_rows, pnc_acquisition_rows, pnc_news_rows, pnc_sources, render_critical_alerts,
+from source_status import (SidebarSection, alert_rows, pnc_acquisition_rows, pnc_news_rows, pnc_sources, render_critical_alerts, render_movement_alerts,
                            render_sidebar, render_source_status, status_summary)
 
 from shared_ui import (
@@ -387,7 +387,7 @@ def render_pnc_chat(st, rows, news_articles, ask_fn=None):
                 messages.append({"role": "assistant", "content": answer["answer"]})
 
 
-def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=()):
+def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=(), movements=()):
     """Dommages page on the shared template: compact header, critical alerts, comparison first, then tabs."""
     from pnc_data import current_pnc_rows
     all_rows = list(published_rows)
@@ -416,14 +416,15 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
     level, status_text = status_summary(status_rows, alerts)
     st.markdown(compact_header_html("Assurance de dommages", period, level, status_text), unsafe_allow_html=True)
     render_critical_alerts(st, alerts)
+    render_movement_alerts(st, movements, "dommages")
     if not published_rows:
         st.info("Les données P&C sont en cours de validation. Aucun KPI n’est encore publié dans cette vue.")
-    elif len({row["period_end"] for row in published_rows}) > 1:
+    st.markdown(pnc_comparison_html(period, published_rows, all_rows), unsafe_allow_html=True)
+    if len({row["period_end"] for row in published_rows}) > 1:
         closes = [(name, sorted({str(row["period_end"]) for row in published_rows if row["company_id"] == company}))
                   for company, name, _ in COMPANIES]
         details = "; ".join(f"{name} : {', '.join(dates)}" for name, dates in closes if dates)
         st.caption(f"⚠ Clôtures différentes ({details}) : les trimestres fiscaux et civils ne couvrent pas les mêmes dates.")
-    st.markdown(pnc_comparison_html(period, published_rows, all_rows), unsafe_allow_html=True)
     if published_rows and not any(row["company_id"] == "AV" for row in published_rows):
         _aviva_notice(st, half_years, "pnc-aviva-hy26-source")
     if period:

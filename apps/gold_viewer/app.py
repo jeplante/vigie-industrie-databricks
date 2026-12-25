@@ -8,16 +8,16 @@ import pandas as pd
 import streamlit as st
 from display import display_value
 from chat_service import ask, compact_context, deterministic_answer, fallback_answer
-from comparison_table import QUARTER, YEAR_TO_DATE, comparison_html, metric_label, latest_quarter_period, rows_for_period, year_to_date_rows, ytd_label
+from comparison_table import QUARTER, YEAR_TO_DATE, comparison_html, metric_label, latest_quarter_period, rows_for_period, withheld_rows, year_to_date_rows, ytd_label
 from history_chart import history_spec
 from history_quality import flag_suspicious_history, year_to_date_values, source_report_period
 from shared_ui import compact_header_html
 from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe, company_cards, company_table, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
-                           alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts,
+                           alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts, render_movement_alerts,
                            render_sidebar, render_source_status, status_summary)
 from pnc_data import fetch_pnc_acquisition, fetch_pnc_half_years, fetch_pnc_news, fetch_pnc_published
-from gold_data import GoldConfig, connect_to_warehouse, fetch_comparison_all, fetch_recent_history_all, fetch_editorial_news_all, fetch_latest_finance_provenance_all, fetch_news_all, fetch_finance_document_periods, fetch_finance_provenance, fetch_latest_finance_attempts, fetch_latest_finance_audit, fetch_latest_finance_provenance, fetch_latest_operations_alerts, fetch_metric_history, fetch_official_news_audit, fetch_official_news_counts
+from gold_data import GoldConfig, connect_to_warehouse, fetch_comparison_all, fetch_recent_history_all, fetch_editorial_news_all, fetch_latest_finance_provenance_all, fetch_news_all, fetch_finance_document_periods, fetch_finance_provenance, fetch_latest_finance_attempts, fetch_latest_finance_audit, fetch_latest_finance_provenance, fetch_latest_operations_alerts, fetch_metric_history, fetch_official_news_audit, fetch_official_news_counts, fetch_vigie_alerts
 
 SOURCE_COMPANIES = ("MFC", "SLF", "GWO", "IAG")
 ADDITIVE_METRICS = {"core_earnings", "net_income", "new_business_value", "ape_sales"}
@@ -80,6 +80,8 @@ def news_audit_status(config): return fetch_official_news_audit(connection(), co
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
 def operations_alerts_status(config): return fetch_latest_operations_alerts(connection(), config)
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
+def vigie_alerts_status(config): return fetch_vigie_alerts(connection(), config)
+@st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
 def finance_attempts(config): return fetch_latest_finance_attempts(connection(), config)
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
 def official_news_counts(config): return fetch_official_news_counts(connection(), config)
@@ -121,7 +123,8 @@ if universe == PNC:
     render_pnc_page(st, pnc_rows, _safe(lambda: operations_alerts_status(pnc_config), []),
                     _safe(lambda: pnc_acquisition(pnc_config.catalog, pnc_config.schema), None),
                     _safe(lambda: pnc_news(pnc_config.catalog, pnc_config.schema), None),
-                    _safe(lambda: pnc_half_years(pnc_config.catalog, pnc_config.schema), []))
+                    _safe(lambda: pnc_half_years(pnc_config.catalog, pnc_config.schema), []),
+                    movements=_safe(lambda: vigie_alerts_status(pnc_config), []))
     st.stop()
 
 try:
@@ -176,6 +179,8 @@ render_sidebar(st, sections, alerts)
 level, status_text = status_summary(finance_rows + news_rows, alerts)
 st.markdown(compact_header_html(LIFE, current_period, level, status_text), unsafe_allow_html=True)
 render_critical_alerts(st, alerts)
+vigie_alerts = _safe(lambda: vigie_alerts_status(config), [])
+render_movement_alerts(st, vigie_alerts, "vie")
 if basis == YEAR_TO_DATE:
     ytd_history = {metric: _safe(lambda metric=metric: history(config, metric), []) for metric in ("core_earnings", "net_income")}
     shown_rows = year_to_date_rows(current_rows, ytd_history, current_period)
@@ -184,7 +189,7 @@ if basis == YEAR_TO_DATE:
                "N/A s’il manque un trimestre. BPA et ROE ne s’additionnent pas (N/A); LICAT et actifs en fin de période.")
 else:
     shown_rows = current_rows
-    st.markdown(comparison_html(current_rows), unsafe_allow_html=True)
+    st.markdown(comparison_html(current_rows, withheld=withheld_rows(all_rows, vigie_alerts, current_period)), unsafe_allow_html=True)
     st.caption(f"Trimestre affiché : {display_value(current_period, 'indisponible')}, sans substitut d’un trimestre antérieur. "
                "N/A : aucune valeur validée. Une variation n’est affichée que si le même trimestre de l’année précédente est disponible.")
 

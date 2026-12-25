@@ -61,3 +61,4 @@ a:focus-visible, button:focus-visible { outline: 3px solid #f2b84b !important; o
 .comparison-columns td strong { font-size: 1.02rem; }
 .comparison-columns .comparison-delta { margin-top: .15rem; }
 .comparison-note { display: block; color: #60788a; font-size: .68rem; font-weight: 600; line-height: 1.3; margin-top: .2rem; }
+.movement-alert { background: #fff6dc; border-left: 4px solid #efbb3e; border-radius: .4rem; color: #5c4400; font-size: .8rem; line-height: 1.3; padding: .2rem .7rem; }

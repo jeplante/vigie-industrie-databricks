@@ -16,6 +16,7 @@ from vigie_databricks.finance_history import REVIEWED_VARIANCES, REVIEWED_VARIAN
 from vigie_databricks.gold import load_gold_observations
 from vigie_databricks.insurer_contract import load_insurer_contract
 from vigie_databricks.silver import load_silver_observations
+from vigie_databricks.value_checks import inconsistent_with_history, is_approved, load_approved_values
 
 
 VALIDATED_SCHEMA = (
@@ -106,6 +107,12 @@ def main() -> None:
     expected_periods = set(select_preferred_documents(documents).keys())
     incomplete = incomplete_periods(reviewed, expected_periods)
     anomalies = anomalous_observations(reviewed)
+    approved = load_approved_values(Path(args.config_directory))
+    validated = [row for row in reviewed if row["validation_status"] == VALIDATED_STATUS]
+    anomalies.update({row["observation_id"]: reason for row in validated if (reason := inconsistent_with_history(row, validated))})
+    for row in validated:
+        if is_approved(row, approved):
+            anomalies.pop(row["observation_id"], None)
     for row in reviewed:
         if row["observation_id"] in anomalies and row["validation_status"] == VALIDATED_STATUS:
             key = (row["company_id"], row["metric_id"], row["period_id"])

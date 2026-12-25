@@ -158,6 +158,8 @@ Principes :
   T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
 - 0.10.29 (deploye le 2026-12-25; 53 valeurs MFC precisees, 4 ajoutees) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
   du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
+- 0.10.30 (code pret, **non deploye**) : alertes d'ecart, blocage des valeurs vie implausibles et correction de l'actif
+  administre d'iA au T4 2025 (341,1 G$ au lieu de 3,8) : `docs/superpowers/specs/2026-12-25-movement-alerts-and-value-checks-design.md`.
 - P&C : le tableau et le clavardage montrent le trimestre fiscal de TD dont la cloture est la plus proche du trimestre civil
   de reference, au plus 45 jours apres (`current_pnc_rows`) : T4 2026 (31 octobre) avec T3 2026 civil (en production le 2026-12-25, App 52b25bac375e);
 - donnee de test `IAG-2026-AN-assets_under_management` (250 G$, issue de `tests/fixtures`) supprimee le 2026-12-25 de
