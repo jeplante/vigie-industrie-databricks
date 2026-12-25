@@ -75,6 +75,7 @@ def _news_date(value: Any) -> str:
 
 def pnc_company_table(current_rows, all_rows, period):
     """One issuer's indicators for the reference period, same columns as the life company table."""
+    period = next((row["period_id"] for row in current_rows), period)  # TD keeps its own fiscal quarter
     expected = _prior_year_period(period) if period else None
     table = []
     for metric, label in METRICS:
@@ -132,7 +133,7 @@ def render_pnc_company(st, company, name, scope, current_rows, all_rows, period,
     else:
         ends = sorted({str(row["period_end"]) for row in current_rows})
         basis = "Fiscal" if any(row.get("calendar_basis") == "fiscal" for row in current_rows) else "Civil"
-        st.caption(f"Période : {period} · Clôture : {', '.join(ends)} · Calendrier : {basis}")
+        st.caption(f"Période : {current_rows[0]['period_id']} · Clôture : {', '.join(ends)} · Calendrier : {basis}")
         for index, url in enumerate(sorted({row["source_url"] for row in current_rows})):
             st.link_button("Consulter le rapport officiel ↗", url, key=f"pnc-report-{company}-{index}")
         parts = []
@@ -238,14 +239,14 @@ def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[st
         for metric, label in METRICS:
             row = next((r for r in rows if r["metric_id"] == metric), None)
             cells[label].append(empty_cell() if row is None else value_cell(
-                format_value(row.get("value"), _kind(row)), period=period, delta_html=pnc_delta(row, all_rows)))
+                format_value(row.get("value"), _kind(row)), period=row["period_id"], delta_html=pnc_delta(row, all_rows)))
     return cells
 
 
 def pnc_comparison_html(period: str | None, published_rows, all_rows) -> str:
     """Branded comparison for the reference period, one column per issuer; scope, closing and calendar under each name."""
-    suffix = {company: (f"{company}.{period}" if period and any(row["company_id"] == company for row in published_rows)
-                        else company) for company, _name, _scope in COMPANIES}
+    shown = {row["company_id"]: row["period_id"] for row in published_rows}
+    suffix = {company: f"{company}.{shown[company]}" if company in shown else company for company, _name, _scope in COMPANIES}
     notes = pnc_column_notes(published_rows)
     rows = [(label, HELP.get(label), row_cells) for label, row_cells in pnc_cells(period, published_rows, all_rows).items()]
     return company_columns_table([company for company, _name, _scope in COMPANIES], rows, suffix, notes)
@@ -426,7 +427,8 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
     if published_rows and not any(row["company_id"] == "AV" for row in published_rows):
         _aviva_notice(st, half_years, "pnc-aviva-hy26-source")
     if period:
-        st.caption(f"Période de référence : {period}. Les dates de clôture peuvent différer selon l’assureur.")
+        st.caption(f"Période de référence : {period}. TD suit un exercice fiscal : le tableau montre son trimestre "
+                   "publié dont la clôture est la plus proche, sous sa propre étiquette.")
     st.caption("N/A : aucune valeur validée publiée. Une variation annuelle n’est affichée que si le même trimestre de l’année "
                "précédente existe pour le même assureur et le même calendrier. Le résultat net opérationnel est une mesure "
                "non-IFRS propre à chaque assureur; vérifiez le rapport officiel avant une comparaison directe.")

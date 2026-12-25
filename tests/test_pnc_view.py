@@ -237,9 +237,9 @@ def test_pnc_history_retains_prior_quarter_fiscal_close_and_source(monkeypatch):
     view = View()
     module.render_pnc_page(view, rows)
     history = next(table for table in view.tables if table[0] and "Trimestre" in table[0][0])
-    # Intact's latest calendar quarter is the reference; TD's fiscal Q2 (ahead) stays in its history
-    assert "<strong>0.183 G$</strong>" in _row_html(view.html, "TD Insurance")
-    assert "0.279 G$" not in _row_html(view.html, "TD Insurance")
+    # Intact's Q1 (March 31) is the reference; TD's fiscal Q2 (April 30) closes nearest to it, not its Q1 (January 31)
+    assert "<strong>0.279 G$</strong>" in _row_html(view.html, "TD Insurance")
+    assert "0.183 G$" not in _row_html(view.html, "TD Insurance")
     assert [row["Trimestre"] for row in history[0]] == ["2026-Q2", "2026-Q1"]  # TD only: its own panel
     assert {row["Compagnie"] for row in history[0]} == {"TD Insurance"}
     q1_td = next(row for row in history[0] if row["Compagnie"] == "TD Insurance" and row["Trimestre"] == "2026-Q1")

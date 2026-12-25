@@ -1,6 +1,10 @@
 """Read only reviewed P&C publication, never staging candidates."""
 import logging
 import re
+from datetime import date, timedelta
+
+# A fiscal quarter closing up to this long after the calendar quarter is the one closest to it (TD: one month).
+FISCAL_LEAD = timedelta(days=45)
 
 
 def fetch_pnc_published(connection, catalog, schema):
@@ -98,19 +102,41 @@ def fetch_pnc_news(connection, catalog, schema):
     return articles, counts, (audit[0] if audit else None), editorial
 
 
+def _aligned_fiscal_period(rows, reference):
+    """Latest fiscal quarter closing less than a quarter before, or up to 45 days after, the calendar quarter."""
+    year, quarter = int(reference[:4]), int(reference[-1])
+    close = date(year + quarter // 4, quarter * 3 % 12 + 1, 1) - timedelta(days=1)
+    eligible = []
+    for row in rows:
+        if not row.get("period_end"):
+            if row["period_id"] == reference:
+                eligible.append(reference)
+        elif close - timedelta(days=90) < date.fromisoformat(str(row["period_end"])[:10]) <= close + FISCAL_LEAD:
+            eligible.append(row["period_id"])
+    return max(eligible, default=None)
+
+
 def current_pnc_rows(rows):
     """Reference quarter and its rows.
 
-    The reference is the latest quarter published by a calendar-year issuer: TD's fiscal quarters end two
-    months earlier, so its label runs ahead (fiscal 2026-Q3 closed on July 31) and would otherwise leave
-    every other issuer N/A for two months. TD is shown under the same label; its newer quarter stays in its
-    history, the chart and the chat. Without any calendar-year row, the latest quarter is used.
+    The reference is the latest quarter published by a calendar-year issuer. A fiscal-year issuer (TD) is
+    shown with its own quarter closing nearest to it: fiscal 2026-Q4 (October 31) beside calendar 2026-Q3
+    (September 30), or fiscal 2026-Q3 (July 31) until Q4 is published. Its rows keep their own label.
+    Without any calendar-year row, the latest quarter is used.
     """
     quarterly = [row for row in rows if re.fullmatch(r"20\d{2}-Q[1-4]", row.get("period_id", ""))]
     calendar = [row for row in quarterly if row.get("calendar_basis") != "fiscal"]
     periods = [row["period_id"] for row in (calendar or quarterly)]
     period = max(periods, default=None)
-    selected = [row for row in rows if row.get("period_id") == period]
+    if calendar:
+        selected = [row for row in calendar if row["period_id"] == period]
+        fiscal = [row for row in quarterly if row.get("calendar_basis") == "fiscal"]
+        for company in sorted({row["company_id"] for row in fiscal}):
+            own = [row for row in fiscal if row["company_id"] == company]
+            aligned = _aligned_fiscal_period(own, period)
+            selected += [row for row in own if row["period_id"] == aligned]
+    else:
+        selected = [row for row in quarterly if row["period_id"] == period]
     keys = [(row["company_id"], row["metric_id"]) for row in selected]
     if len(keys) != len(set(keys)):
         raise ValueError("Duplicate published P&C observation")
