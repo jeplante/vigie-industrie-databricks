@@ -284,6 +284,19 @@ Constat du 2026-10-08 sur les tableaux et graphiques:
   ratios de sinistres et de frais d'Intact (base actualisee), indicateurs de TD autres que le resultat net, trimestres
   d'Aviva (remplaces par ses ratios semestriels et annuels).
 
+## 9 quater. Alertes d'ecart et valeurs bloquees (depuis 0.10.30)
+
+- **Valeur bloquee** (vie) : `finance_live` retient seule une valeur qui s'ecarte d'un facteur 5 (montant) ou de 25 points
+  (ratio) a la fois du trimestre precedent et du meme trimestre l'an passe; les autres sont publiees. Elle va dans
+  `workspace.vigie.finance_blocked_observations` (remplacee a chaque run complet), fait echouer le monitor (courriel) et l'App
+  montre la derniere valeur fiable avec son trimestre et « nouveau trimestre en verification ».
+- **La liberer** : verifier le rapport officiel. Si la valeur est vraie, l'inscrire dans `config/finance_approved_values.yaml`
+  (valeur exacte), puis publier et deployer une version. Si elle est fausse, corriger l'extraction : ne jamais l'approuver.
+- **Alerte d'ecart** (vie et P&C) : ecrite par le monitor dans `workspace.vigie.vigie_alerts`, sans le faire echouer.
+  Seuils dans `movement_alerts.py`.
+- **Premiere mise en production** : monitor et finance-live en 0.10.30, puis `SELECT` sur `vigie_alerts` au service principal
+  de l'App (section 8), une fois la table creee par le premier run reel du monitor. Sans ce droit, l'App reste muette.
+
 ## 9 bis. Tester l'App sans consommer de quota
 
 Lancer l'App en local contre le warehouse le garde allume (10 minutes apres chaque requete): c'est ce qui a

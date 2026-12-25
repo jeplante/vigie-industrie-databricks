@@ -1,6 +1,8 @@
 """Presentation-only renderer for the published insurer comparison."""
 from __future__ import annotations
 
+from html import escape
+import json
 import re
 from typing import Any
 
@@ -91,6 +93,20 @@ def rows_for_period(
     }
 
 
+def withheld_rows(all_rows: dict[str, list[dict[str, Any]]], alerts: list[dict[str, Any]],
+                  period_id: str | None) -> dict[tuple[str, str], dict[str, Any]]:
+    """Last reliable row of each KPI whose value for this quarter was withheld by the automatic check."""
+    result = {}
+    for alert in alerts:
+        if alert.get("kind") != "valeur_bloquee" or alert.get("period_id") != period_id:
+            continue
+        for detail in json.loads(alert.get("details_json") or "[]"):
+            row = _metric_row(all_rows.get(alert["company_id"], []), detail["metric_id"])
+            if row and row.get("current_period_id") != period_id:
+                result[alert["company_id"], detail["metric_id"]] = row
+    return result
+
+
 def expected_yoy_period(period_id: str | None) -> str | None:
     match = QUARTER_PATTERN.fullmatch(str(period_id or ""))
     if not match:
@@ -174,7 +190,8 @@ def _delta(row: dict[str, Any], kind: str) -> tuple[str, str, str]:
     return f"{symbol} {text}", tone, f"vs {previous_period}" if previous_period else ""
 
 
-def life_cells(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER) -> dict[str, list[str]]:
+def life_cells(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER,
+               withheld: dict[tuple[str, str], dict[str, Any]] | None = None) -> dict[str, list[str]]:
     """Indicator label -> one rendered cell per company (MFC, SLF, GWO, IAG), N/A where nothing is published."""
     cells: dict[str, list[str]] = {}
     for selector, label, kind in METRICS:
@@ -182,7 +199,15 @@ def life_cells(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER) 
         for company_id in COMPANIES:
             row = _metric_row(all_rows.get(company_id, []), selector)
             if not row:
-                row_cells.append(empty_cell())
+                metric_ids = (selector,) if isinstance(selector, str) else selector
+                last = next((withheld[company_id, metric] for metric in metric_ids if (company_id, metric) in (withheld or {})), None)
+                if last:  # never passed off as the current quarter: its own period and the reason are written
+                    row_cells.append(value_cell(
+                        format_value(last.get("current_value"), kind, last.get("metric_id", "")),
+                        delta_html=f"<span class='comparison-note'>{escape(str(last['current_period_id']))}, nouveau trimestre en vérification</span>",
+                    ))
+                else:
+                    row_cells.append(empty_cell())
                 continue
             delta, tone, delta_period = _delta(row, kind)
             if basis == YEAR_TO_DATE and row.get("metric_id") in YEAR_TO_DATE_SUMMED:
@@ -197,12 +222,13 @@ def life_cells(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER) 
     return cells
 
 
-def comparison_html(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER) -> str:
+def comparison_html(all_rows: dict[str, list[dict[str, Any]]], basis: str = QUARTER,
+                    withheld: dict[tuple[str, str], dict[str, Any]] | None = None) -> str:
     """Render the comparison with one column per company, from already published rows."""
     suffix = {}
     for company_id in COMPANIES:
         period = next((row.get("current_period_id") for row in all_rows.get(company_id, []) if row.get("current_period_id")), None)
         shown = ytd_label(period) if basis == YEAR_TO_DATE and period else period
         suffix[company_id] = f"{company_id}.{shown}" if shown else company_id
-    rows = [(label, HELP[label], cells) for label, cells in life_cells(all_rows, basis).items()]
+    rows = [(label, HELP[label], cells) for label, cells in life_cells(all_rows, basis, withheld).items()]
     return company_columns_table(list(COMPANIES), rows, suffix)

@@ -290,6 +290,13 @@ def render_critical_alerts(st: Any, alerts: Iterable[SourceRow]) -> None:
         st.error(f"{alert.name} : {alert.text}")
 
 
+def render_movement_alerts(st: Any, alerts: Iterable[Mapping[str, Any]], universe: str) -> None:
+    """Unusual year-over-year movements, two sentences per issuer; withheld values are critical alerts instead."""
+    for alert in alerts:
+        if alert.get("kind") == "ecart" and alert.get("universe") == universe:
+            st.markdown(f"<div class='movement-alert' role='status'>{escape(str(alert['message']))}</div>", unsafe_allow_html=True)
+
+
 def status_summary(rows: Iterable[SourceRow], alerts: Iterable[SourceRow]) -> tuple[str, str]:
     """One status for the header: critical alerts first, then sources to check."""
     alerts, rows = list(alerts), list(rows)

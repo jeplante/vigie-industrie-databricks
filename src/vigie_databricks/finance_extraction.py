@@ -168,7 +168,7 @@ def extract_finance_metrics(
             table_pattern = re.compile(
                 re.escape(alias)
                 + rf".{{0,50}}?\((?:in\s+)?(?P<table_unit>\$|millions?|billions?|trillions?)\)"
-                + rf"(?:\s*(?:\(\d+\)|[\u2020\u2021,*]+))*\s*(?:\d+\s+(?=\$))?\$?\s*(?P<table_number>{TABLE_NUMBER_PATTERN})",
+                + rf"(?:\s*(?:\(\d+\)|[\u2020\u2021,*]+))*\s*(?:\d+(?:,\d+)*\s+(?=\$))?\$?\s*(?P<table_number>{TABLE_NUMBER_PATTERN})",
                 re.IGNORECASE,
             )
             table_match = table_pattern.search(text)

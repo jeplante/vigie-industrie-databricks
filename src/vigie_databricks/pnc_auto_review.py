@@ -24,6 +24,7 @@ from typing import Any, Iterable
 
 from vigie_databricks.operations_monitor import PNC_FISCAL_YEAR_END, PNC_RATIO_BOUNDS, PNC_RATIO_TOLERANCE_PP
 from vigie_databricks.pnc_provenance import PNC_SOURCE_BASIS
+from vigie_databricks.value_checks import inconsistent_with_history
 
 REVIEWER = "automatic-checks-v1"
 # Metrics published per issuer: what each one discloses quarterly on a comparable basis.
@@ -36,15 +37,6 @@ PUBLISHABLE_METRICS: dict[str, frozenset[str]] = {
 DISCLOSURE_SCOPE = {"IFC": "consolidated_global", "DFY": "consolidated_canada", "TD": "insurance_segment",
                     "AV": "canada_general_insurance"}
 CALENDAR_BASIS = {"IFC": "calendar", "DFY": "calendar", "TD": "fiscal", "AV": "calendar"}
-# A quarter whose amount is more than this factor away from both the issuer's same quarter last year and
-# its previous quarter is far more likely a units or label error (millions read as billions, a footnote
-# read as a value) than a real result. Agreement with either reference is enough: a catastrophe quarter
-# is far from the previous quarter but close to the same quarter last year.
-AMOUNT_FACTOR = 5.0
-# Below this size (CAD billions) an amount is too small for a ratio test to mean anything.
-AMOUNT_FLOOR = 0.05
-# A quarterly ratio rarely moves more than this against both references; a severe catastrophe quarter fits.
-RATIO_SWING_PP = 25.0
 _QUARTER = re.compile(r"\bQ([1-4])[ -]?(20\d{2})\b", re.IGNORECASE)
 _CUMULATIVE = re.compile(r"\b(?:six|nine|twelve|6|9|12)\s+months?\b|\bhalf[ -]?year\b|\bfull[ -]?year\b|"
                          r"\byear[ -]?to[ -]?date\b|\bYTD\b|\btrailing\b", re.IGNORECASE)
@@ -58,20 +50,6 @@ def period_end(period_id: str, fiscal_year_end_month: int = 12) -> date:
     return date(end_year, month, calendar.monthrange(end_year, month)[1])
 
 
-def _previous_period(period_id: str) -> str:
-    year, quarter = int(period_id[:4]), int(period_id[-1])
-    return f"{year}-Q{quarter - 1}" if quarter > 1 else f"{year - 1}-Q4"
-
-
-def _references(candidate: dict[str, Any], published: Iterable[dict[str, Any]]) -> list[float]:
-    """Same quarter last year and previous quarter of the same issuer and metric, when published."""
-    period = candidate["period_id"]
-    wanted = {f"{int(period[:4]) - 1}{period[4:]}", _previous_period(period)}
-    return [float(row["value"]) for row in published
-            if row.get("company_id") == candidate["company_id"] and row.get("metric_id") == candidate["metric_id"]
-            and row.get("period_id") in wanted and row.get("value") is not None]
-
-
 def _plausibility(candidate: dict[str, Any], published: list[dict[str, Any]]) -> str | None:
     value, metric = float(candidate["value"]), candidate["metric_id"]
     if not math.isfinite(value):
@@ -80,17 +58,7 @@ def _plausibility(candidate: dict[str, Any], published: list[dict[str, Any]]) ->
         low, high = PNC_RATIO_BOUNDS[metric]
         if not low <= value <= high:
             return f"ratio_out_of_bounds ({value} outside {low}-{high})"
-    references = _references(candidate, published)
-    if not references:
-        return None
-    if candidate.get("unit") == "PERCENT":
-        if all(abs(value - reference) > RATIO_SWING_PP for reference in references):
-            return f"ratio_inconsistent_with_history ({value} vs {references})"
-        return None
-    size = max(abs(value), AMOUNT_FLOOR)
-    if all(not 1 / AMOUNT_FACTOR <= size / max(abs(reference), AMOUNT_FLOOR) <= AMOUNT_FACTOR for reference in references):
-        return f"amount_inconsistent_with_history ({value} vs {references})"
-    return None
+    return inconsistent_with_history(candidate, published)
 
 
 def _period_excerpt(candidate: dict[str, Any]) -> tuple[str | None, str | None]:

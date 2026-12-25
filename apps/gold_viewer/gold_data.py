@@ -31,6 +31,7 @@ class GoldConfig:
     finance_audit_table: str = "finance_run_audit"
     editorial_news_table: str = "editorial_news"
     operations_audit_table: str = "operations_monitor_audit"
+    vigie_alerts_table: str = "vigie_alerts"
 
     @classmethod
     def from_environment(cls) -> "GoldConfig":
@@ -45,6 +46,7 @@ class GoldConfig:
             "finance_audit_table": os.environ.get("FINANCE_AUDIT_TABLE", "finance_run_audit"),
             "editorial_news_table": os.environ.get("EDITORIAL_NEWS_TABLE", "editorial_news"),
             "operations_audit_table": os.environ.get("OPERATIONS_AUDIT_TABLE", "operations_monitor_audit"),
+            "vigie_alerts_table": os.environ.get("VIGIE_ALERTS_TABLE", "vigie_alerts"),
         }
         missing = [name for name, value in values.items() if not value]
         if missing:
@@ -385,6 +387,17 @@ def fetch_latest_operations_alerts(connection: Any, config: GoldConfig) -> list[
         FROM {table}
         WHERE run_id = (SELECT run_id FROM latest)
         ORDER BY severity DESC, alert_type, entity
+    """)
+
+
+def fetch_vigie_alerts(connection: Any, config: GoldConfig) -> list[dict[str, Any]]:
+    """Active unusual movements and withheld values written by the operations monitor."""
+    table = ".".join(f"`{part}`" for part in (config.catalog, config.schema, config.vigie_alerts_table))
+    return _query(connection, f"""
+        SELECT kind, universe, company_id, period_id, message, details_json
+        FROM {table}
+        WHERE active
+        ORDER BY first_seen_at DESC, alert_id
     """)
 
 
