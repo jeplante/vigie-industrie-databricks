@@ -1,12 +1,7 @@
 {
   "job_id": 319208446632488,
   "settings": {
-    "email_notifications": {
-      "no_alert_for_skipped_runs": false,
-      "on_failure": [
-        "${user_name}"
-      ]
-    },
+    "email_notifications": {},
     "environments": [
       {
         "environment_key": "Default",

@@ -19,7 +19,7 @@ P&C (IFC, AV, TD, DFY) :
 - KPI financiers trimestriels tires des rapports officiels, publies en Bronze/Silver/Gold;
 - actualites officielles et medias sectoriels, vie et P&C;
 - App Databricks Streamlit en lecture seule, avec un chat borne de chaque cote;
-- monitor d'exploitation qui fait echouer son Job (et donc envoie un courriel) a la moindre alerte.
+- monitor d'exploitation qui fait echouer son Job a la moindre alerte (visible dans l'App; aucun courriel depuis le 2026-12-26).
 
 ## 2. Etat des tranches
 
@@ -120,7 +120,7 @@ Principes :
 | vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.24 | `official_news` -> `editorial_news` |
 | vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.30 | `finance_history_extract` -> `finance_history_publish` |
 
-- Les Jobs planifies ont `dry_run=false` et un courriel d'echec.
+- Les Jobs planifies ont `dry_run=false`; aucun n'envoie de courriel depuis le 2026-12-26.
 - Les wheels sont versionnes et jamais ecrases, dans `vigie_databricks_finance/` (vie et monitor) et
   `vigie_pnc/<version>/` (P&C) sous le dossier utilisateur du workspace.
 - Reglages reels des Jobs : `deploy/jobs/<job>.json`, tenus a jour par `scripts/deploy_vigie.py` (`check`, `release`,
@@ -163,7 +163,8 @@ Principes :
 - 0.10.32 (en production le 2026-12-26 : `vigie-operations-monitor`, App `9c322ba25be7`; `vigie-pnc-news`
   reste en 0.10.31, rien n'y change). Gates Databricks Connect (13 tests, 1 saute par defaut) et runtime (1) passes par un run ponctuel
   dans le workspace : le proxy des sessions cloud bloque HTTP/2, donc Databricks Connect. Contenu : texte d'Aviva, deux controles de sens de plus, dates et message de validation de l'App; RUNBOOKS 9 quinquies. L'alerte courriel
-  des nouveautes, creee le meme jour, a ete retiree a la demande de l'utilisateur : ne pas la recreer; les ecarts restent dans l'App.
+  des nouveautes, creee le meme jour, a ete retiree a la demande de l'utilisateur : ne pas la recreer; les ecarts restent dans l'App. Les courriels d'echec des six Jobs
+  sont retires aussi : les pannes se voient dans l'App ou lors d'une revue des runs, demandee de temps a autre par l'utilisateur.
 - 0.10.31 (en production le 2026-12-26, App f2555df22dca; 8 ratios cumules et 7 textes relus ecrits, valeurs existantes inchangees; retour arriere App 40d74c979559) : cumul annuel P&C et faits saillants par assureur; voir la spec du 2026-12-26 et RUNBOOKS 9 quinquies.
 - 0.10.30 (en production le 2026-12-26, App 40d74c979559; 1 valeur corrigee sur 456, versions precedentes Bronze 141,
   Silver 133, Gold 136) : alertes d'ecart, blocage des valeurs vie implausibles et correction de l'actif
@@ -252,11 +253,10 @@ sont integrees. Etat au 2026-10-07:
   0,5 DBU/h tant qu'elle tourne (jusqu'a 12 DBU/jour).
 - Le monitor (wheel 0.10.11) alerte aussi sur un pic de consommation de calcul
   (`usage_spike`, seuil empirique de 30 DBU/jour, argument --max-daily-dbus; workspace en Free Edition, donc
-  quota d'usage et non facture) et envoie un courriel d'echec, comme
-  vigie-app-start, vigie-finance-live et vigie-official-investor-news.
+  quota d'usage et non facture).
 - vigie-official-investor-news persiste (dry_run=false) depuis le 2026-10-07 (wheel 0.10.13); idempotent (0 insertion, 0 mise a jour).
 - vigie-finance-live tourne sur le wheel 0.10.9 (correctifs de la revue Codex).
-- Actualites P&C: Job `vigie-pnc-news` (199998716914987, 06:20 quotidien, dry_run=false, courriel d'echec,
+- Actualites P&C: Job `vigie-pnc-news` (199998716914987, 06:20 quotidien, dry_run=false,
   wheel 0.10.12 dans `vigie_pnc/0.10.12/`). Quatre salles de presse approuvees (`config/pnc/news_sources.yaml`:
   Intact et Definity en RSS, Aviva Canada en liste HTML, TD Stories filtre sur TD Insurance), tables P&C
   separees `pnc_official_news` et `pnc_news_audit` (statut par source dans `per_source_json`). Contexte seulement,
