@@ -297,7 +297,7 @@ Constat du 2026-10-08 sur les tableaux et graphiques:
 - **Premiere mise en production** : monitor et finance-live en 0.10.30, puis `SELECT` sur `vigie_alerts` au service principal
   de l'App (section 8), une fois la table creee par le premier run reel du monitor. Sans ce droit, l'App reste muette.
 
-## 9 quinquies. Cumul P&C et faits saillants (0.10.31, a deployer)
+## 9 quinquies. Cumul P&C et faits saillants (en production depuis le 2026-12-26, 0.10.31)
 
 Conception : `docs/superpowers/specs/2026-12-26-pnc-year-to-date-and-highlights-design.md`. Mise en production, dans cet ordre :
 1. pnc-news et operations-monitor en 0.10.31 (`deploy_vigie.py`), dry run puis run reel de chacun. Le run reel de pnc-news ecrit
