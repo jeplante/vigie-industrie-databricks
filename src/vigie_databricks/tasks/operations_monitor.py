@@ -9,6 +9,7 @@ import json
 from databricks.sdk import WorkspaceClient
 from pyspark.sql import SparkSession
 
+from vigie_databricks.highlight_storage import update_highlights
 from vigie_databricks.movement_alerts import ALERTS_SCHEMA, alert_rows, blocked_alerts, movement_alerts
 from vigie_databricks.operations_monitor import (MAX_DAILY_DBUS, OperationsAlert, evaluate_news_freshness, evaluate_operations, evaluate_pnc,
                                                 evaluate_usage, latest_completed_quarter)
@@ -30,6 +31,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--silver-object", default="workspace.vigie.silver_observations")
     parser.add_argument("--blocked-object", default="workspace.vigie.finance_blocked_observations")
     parser.add_argument("--alerts-object", default="workspace.vigie.vigie_alerts")
+    parser.add_argument("--highlights-object", default="workspace.vigie.vigie_highlights")
     parser.add_argument("--app-name", default="vigie-gold-viewer")
     parser.add_argument("--max-daily-dbus", type=float, default=MAX_DAILY_DBUS)
     parser.add_argument("--run-id", required=True)
@@ -110,6 +112,18 @@ def main() -> None:
         print(json.dumps({"vigie_alerts": [alert.message for alert in vigie_alerts]}, ensure_ascii=False))
     except Exception as error:
         alerts.append(OperationsAlert("vigie_alerts_failed", "warning", "vigie", f"Alertes d'écart non mises à jour: {str(error)[:160]}"))
+    try:  # the quarter's explanations: written once per report, so most days nothing is generated
+        if pnc_rows is None:
+            raise RuntimeError("sources incomplètes")
+        written, failures = update_highlights(
+            spark, args.highlights_object.rsplit(".", 1)[0], args.highlights_object,
+            _rows(spark, f"SELECT company_id, metric_id, period_id, value FROM {args.silver_object}"),
+            [row for row in pnc_rows if row.get("validation_status") == "validated_quarterly"], observed_at, write=args.dry_run == "false")
+        print(json.dumps({"highlights_written": written, "highlight_failures": failures}, ensure_ascii=False))
+        if failures:
+            raise RuntimeError("; ".join(f"{company}: {reason}" for company, reason in sorted(failures.items())))
+    except Exception as error:
+        alerts.append(OperationsAlert("highlights_failed", "warning", "vigie", f"Faits saillants non mis à jour: {str(error)[:160]}"))
     latest_runs = {}
     for feed, table in (("official_news", args.news_audit_object), ("pnc_news", args.pnc_news_audit_object)):
         try:

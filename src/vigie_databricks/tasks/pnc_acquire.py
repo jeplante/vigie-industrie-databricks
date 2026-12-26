@@ -63,7 +63,11 @@ def main():
         manifest, new = discover_manifest(gold, news, pages, now=datetime.now(UTC), allowed_hosts=hosts)
         aviva = _aviva_half_years(spark, args.namespace, gold, write=args.auto_publish)
         if not new:
-            print(json.dumps({"status": "nothing_new", "manifest": manifest, "aviva": aviva}, sort_keys=True, default=str))
+            year_to_date = _year_to_date(spark, args.namespace, write=args.auto_publish)
+            print(json.dumps({"status": "nothing_new", "manifest": manifest, "aviva": aviva, "year_to_date": year_to_date},
+                             sort_keys=True, default=str))
+            if year_to_date["rejected"]:
+                raise SystemExit(f"P&C year-to-date check rejected {len(year_to_date['rejected'])} ratio(s)")
             if aviva["rejected"]:
                 raise SystemExit(f"Aviva Canada statement check rejected {len(aviva['rejected'])} statement(s)")
             return
@@ -96,10 +100,12 @@ def main():
     publication = None
     if (args.auto_publish or review_only) and not result.errors:
         publication = _auto_publish(spark, args.namespace, result, contract, write=not review_only)
+    # Read from the quarter just published; the next daily run picks up what a failure here leaves out.
+    year_to_date = _year_to_date(spark, args.namespace, write=True) if args.auto_publish and publication else None
     print(json.dumps({
         "status": "acquisition_failed" if result.errors else "extraction_incomplete" if unexpected_missing else "acquired_needs_review",
         "dry_run": not args.persist, "published": bool(publication and publication["published"]), "ai_model_calls": 0,
-        "audit": audit, "auto_publication": publication, "aviva": aviva,
+        "audit": audit, "auto_publication": publication, "aviva": aviva, "year_to_date": year_to_date,
         "sources_without_candidates": missing,
         "explicitly_unavailable_sources": unavailable,
         "expected_no_candidate_sources": expected_without_candidate,
@@ -111,6 +117,20 @@ def main():
         raise SystemExit(f"Aviva Canada statement check rejected {len(aviva['rejected'])} statement(s)")
     if publication and publication["rejected"]:  # the others are published; the rejection is surfaced so the Job alerts
         raise SystemExit(f"P&C automatic review rejected {len(publication['rejected'])} candidate(s)")
+    if year_to_date and year_to_date["rejected"]:
+        raise SystemExit(f"P&C year-to-date check rejected {len(year_to_date['rejected'])} ratio(s)")
+
+
+def _year_to_date(spark, namespace, write):
+    """Cumulative ratios of the latest published quarter (``pnc_year_to_date``), read from its stored report."""
+    from vigie_databricks.pnc_storage import publish_pnc_gold, read_pnc_report
+    from vigie_databricks.pnc_year_to_date import build_rows
+
+    gold = [row.asDict() for row in spark.table(f"{namespace}.pnc_gold_observations").collect()]
+    rows, decisions = build_rows(
+        gold, lambda report: read_pnc_report(spark, namespace, report["company_id"], report["source_document_hash"]))
+    count = publish_pnc_gold(spark, namespace, rows) if write and rows else 0
+    return {"published": count, "decisions": decisions, "rejected": [d for d in decisions if d["decision"] == "rejected"]}
 
 
 def _aviva_half_years(spark, namespace, gold, write):

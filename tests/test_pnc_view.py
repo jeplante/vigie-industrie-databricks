@@ -622,8 +622,8 @@ def test_pnc_page_draws_the_history_chart_with_the_life_controls():
     module.render_pnc_page(view, rows)
     assert len(view.charts) == 1 and len(view.charts[0]["data"]["values"]) == 2
     indicator = next(select for select in view.selects if select[0] == "Indicateur")
-    basis = next(select for select in view.selects if select[0] == "Base")
-    assert indicator[1] == ["combined_ratio"] and basis[2] is True  # a ratio cannot be cumulated
+    assert indicator[1] == ["combined_ratio"]
+    assert all(select[0] != "Base" for select in view.selects)  # the page's own quarter / year-to-date control drives the chart
 
 
 def test_pnc_news_mixes_official_and_sector_media_with_a_type_filter(monkeypatch):

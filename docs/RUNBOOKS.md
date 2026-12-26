@@ -297,6 +297,16 @@ Constat du 2026-10-08 sur les tableaux et graphiques:
 - **Premiere mise en production** : monitor et finance-live en 0.10.30, puis `SELECT` sur `vigie_alerts` au service principal
   de l'App (section 8), une fois la table creee par le premier run reel du monitor. Sans ce droit, l'App reste muette.
 
+## 9 quinquies. Cumul P&C et faits saillants (0.10.31, a deployer)
+
+Conception : `docs/superpowers/specs/2026-12-26-pnc-year-to-date-and-highlights-design.md`. Mise en production, dans cet ordre :
+1. pnc-news et operations-monitor en 0.10.31 (`deploy_vigie.py`), dry run puis run reel de chacun. Le run reel de pnc-news ecrit
+   les 8 ratios cumules; celui du monitor cree `vigie_highlights` avec les textes relus.
+2. `SELECT` sur `workspace.vigie.vigie_highlights` au service principal de l'App (section 8).
+3. Release et deploiement de l'App. Sans ce droit, elle affiche « aucune explication verifiee ».
+
+Corriger un texte : l'ajouter a `src/vigie_databricks/highlights_reviewed.yaml` (citation exacte), puis livrer le monitor.
+
 ## 9 bis. Tester l'App sans consommer de quota
 
 Lancer l'App en local contre le warehouse le garde allume (10 minutes apres chaque requete): c'est ce qui a

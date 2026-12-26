@@ -11,7 +11,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from comparison_table import QUARTER, YEAR_TO_DATE, ytd_label
 from history_chart import history_spec
+from highlights_view import render_highlights
 from history_quality import flag_suspicious_history, year_to_date_values
 from news_filter import filter_articles, news_facets
 from pnc_yoy import favourability, kind_of as _kind, pnc_yoy, prior_year_period as _prior_year_period
@@ -73,8 +75,18 @@ def _news_date(value: Any) -> str:
     return value.strftime("%Y-%m-%d") if hasattr(value, "strftime") else (str(value)[:10] if value else "Date non fournie")
 
 
-def pnc_company_table(current_rows, all_rows, period):
-    """One issuer's indicators for the reference period, same columns as the life company table."""
+def cumulative_label(period_id, calendar_basis, count):
+    """'T1–T3 2026' for a calendar issuer; '9 mois à T4 2026' for TD, whose fiscal labels differ."""
+    if calendar_basis == "fiscal":
+        return f"{3 * count} mois à T{period_id[-1]} {period_id[:4]}"
+    return ytd_label(period_id)
+
+
+def pnc_company_table(current_rows, all_rows, period, months=None):
+    """One issuer's indicators for the reference period, same columns as the life company table.
+
+    ``months`` is the number of quarters summed when the rows are year to date, else None."""
+    basis = next((row.get("calendar_basis") for row in current_rows), "calendar")
     period = next((row["period_id"] for row in current_rows), period)  # TD keeps its own fiscal quarter
     expected = _prior_year_period(period) if period else None
     table = []
@@ -83,10 +95,10 @@ def pnc_company_table(current_rows, all_rows, period):
         yoy = pnc_yoy(row, all_rows) if row else None
         table.append({
             "Indicateur": label,
-            "Période": period or "N/A",
+            "Période": (cumulative_label(period, basis, months) if months and period else period) or "N/A",
             "Valeur": format_value(row.get("value"), _kind(row)) if row else "N/A",
             "Variation annuelle": f"{yoy[1]} {yoy[0]}" if yoy else "N/A",
-            "Comparaison": f"vs {expected}" if expected else "N/A",
+            "Comparaison": f"vs {cumulative_label(expected, basis, months) if months else expected}" if expected else "N/A",
         })
     return table
 
@@ -117,7 +129,7 @@ def _aviva_notice(st, half_years, key):
         st.link_button("Voir le rapport semestriel officiel d’Aviva Canada", AVIVA_HY26_URL, key=key)
 
 
-def render_pnc_company(st, company, name, scope, current_rows, all_rows, period, news_articles=None, editorial=(), half_years=()):
+def render_pnc_company(st, company, name, scope, current_rows, all_rows, period, news_articles=None, editorial=(), half_years=(), months=None, quarterly_rows=None):
     """The 'Par compagnie' panel: provenance, indicators, validated history and newsroom items."""
     st.subheader(name)
     st.caption(f"Périmètre : {scope}")
@@ -145,8 +157,8 @@ def render_pnc_company(st, company, name, scope, current_rows, all_rows, period,
                 parts.append(f"{label} : {format_value(row.get('value'), _kind(row))} ({variation}).")
         if parts:
             st.info(" ".join(parts))
-    st.dataframe(pnc_company_table(current_rows, all_rows, period), hide_index=True, width="stretch")
-    own_history = [row for row in all_rows if row.get("company_id") == company]
+    st.dataframe(pnc_company_table(current_rows, all_rows, period, months), hide_index=True, width="stretch")
+    own_history = [row for row in (all_rows if quarterly_rows is None else quarterly_rows) if row.get("company_id") == company]
     if len({row["period_id"] for row in own_history}) > 1:
         st.markdown("#### Historique trimestriel validé")
         st.caption("Chaque ligne conserve sa clôture et son calendrier.")
@@ -205,7 +217,7 @@ def render_pnc_news(st, articles, company=None, editorial=()):
         st.link_button("Consulter la source ↗", article["source_url"], key=f"pnc-news-{suffix}-{article['news_kind']}-{article['article_id']}")
 
 
-def pnc_delta(current_row: dict[str, Any], all_rows) -> str:
+def pnc_delta(current_row: dict[str, Any], all_rows, months=None) -> str:
     """A year-over-year delta badge, only when the comparison is legitimate.
 
     Green when the change is favourable for that metric and red when it is not, as on the life page;
@@ -215,7 +227,8 @@ def pnc_delta(current_row: dict[str, Any], all_rows) -> str:
     if yoy is None:
         return ""
     text, symbol, prior_period = yoy
-    return delta_badge(f"{symbol} {text}", favourability(current_row.get("metric_id", ""), symbol), f"vs {prior_period}")
+    return delta_badge(f"{symbol} {text}", favourability(current_row.get("metric_id", ""), symbol),
+                       f"vs {cumulative_label(prior_period, current_row.get('calendar_basis'), months) if months else prior_period}")
 
 
 def pnc_column_notes(published_rows) -> dict[str, str]:
@@ -231,7 +244,7 @@ def pnc_column_notes(published_rows) -> dict[str, str]:
     return notes
 
 
-def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[str]]:
+def pnc_cells(period: str | None, published_rows, all_rows, months=None) -> dict[str, list[str]]:
     """Indicator label -> one rendered cell per issuer (IFC, AV, TD, DFY), N/A where nothing is published."""
     cells: dict[str, list[str]] = {label: [] for _metric, label in METRICS}
     for company, _name, _scope in COMPANIES:
@@ -239,16 +252,17 @@ def pnc_cells(period: str | None, published_rows, all_rows) -> dict[str, list[st
         for metric, label in METRICS:
             row = next((r for r in rows if r["metric_id"] == metric), None)
             cells[label].append(empty_cell() if row is None else value_cell(
-                format_value(row.get("value"), _kind(row)), period=row["period_id"], delta_html=pnc_delta(row, all_rows)))
+                format_value(row.get("value"), _kind(row)), period=row["period_id"], delta_html=pnc_delta(row, all_rows, months)))
     return cells
 
 
-def pnc_comparison_html(period: str | None, published_rows, all_rows) -> str:
+def pnc_comparison_html(period: str | None, published_rows, all_rows, months=None) -> str:
     """Branded comparison for the reference period, one column per issuer; scope, closing and calendar under each name."""
-    shown = {row["company_id"]: row["period_id"] for row in published_rows}
+    shown = {row["company_id"]: cumulative_label(row["period_id"], row.get("calendar_basis"), months) if months else row["period_id"]
+             for row in published_rows}
     suffix = {company: f"{company}.{shown[company]}" if company in shown else company for company, _name, _scope in COMPANIES}
     notes = pnc_column_notes(published_rows)
-    rows = [(label, HELP.get(label), row_cells) for label, row_cells in pnc_cells(period, published_rows, all_rows).items()]
+    rows = [(label, HELP.get(label), row_cells) for label, row_cells in pnc_cells(period, published_rows, all_rows, months).items()]
     return company_columns_table([company for company, _name, _scope in COMPANIES], rows, suffix, notes)
 
 
@@ -274,7 +288,7 @@ def pnc_history_records(rows, metric, companies, cumulative=False):
     return reviewed, masked
 
 
-def render_pnc_history(st, all_rows):
+def render_pnc_history(st, all_rows, cumulative=False):
     """Évolution historique: the life page's chart over the reviewed P&C observations."""
     labels = dict(METRICS)
     metrics = [metric for metric, _label in METRICS if any(row.get("metric_id") == metric for row in all_rows)]
@@ -283,12 +297,10 @@ def render_pnc_history(st, all_rows):
     if not metrics:
         st.info("Aucune série historique validée n'est encore disponible.")
         return
-    left, right = st.columns([2, 1])
     default = "combined_ratio" if "combined_ratio" in metrics else metrics[0]
-    metric = left.selectbox("Indicateur", metrics, index=metrics.index(default), format_func=labels.get, key="pnc-history-metric")
+    metric = st.selectbox("Indicateur", metrics, index=metrics.index(default), format_func=labels.get, key="pnc-history-metric")
     metric = metric if metric in metrics else default
     additive = metric in ADDITIVE_METRICS
-    basis = right.selectbox("Base", ["Trimestre", "Cumul annuel"], disabled=not additive, key="pnc-history-basis")
     # The same issuer list for every indicator, as on the life page: a selection then survives a change of
     # indicator, and an issuer without that indicator simply has no line.
     present = [company for company, _name, _scope in COMPANIES if any(row.get("company_id") == company for row in all_rows)]
@@ -297,10 +309,10 @@ def render_pnc_history(st, all_rows):
     if not chosen:
         st.info("Sélectionnez au moins un assureur pour afficher l’évolution historique.")
         return
-    records, masked = pnc_history_records(all_rows, metric, chosen, cumulative=basis == "Cumul annuel")
+    records, masked = pnc_history_records(all_rows, metric, chosen, cumulative=cumulative)
     if masked:
         st.warning(f"{masked} point(s) historique(s) isolé(s) comme potentiellement annuels sont masqués du graphique en attendant validation. Les données sources ne sont pas modifiées.")
-    if basis == "Cumul annuel" and additive:
+    if cumulative and additive:
         st.caption("Cumul annuel : somme des valeurs trimestrielles depuis le début de chaque exercice (novembre à octobre pour TD). Après un trimestre absent ou masqué, le cumul de l’année est indiqué comme manquant.")
     else:
         st.caption("Valeurs trimestrielles validées. Les ratios restent des valeurs du trimestre; les clôtures et calendriers figurent dans l’infobulle.")
@@ -387,9 +399,9 @@ def render_pnc_chat(st, rows, news_articles, ask_fn=None):
                 messages.append({"role": "assistant", "content": answer["answer"]})
 
 
-def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=(), movements=()):
+def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=(), movements=(), basis=QUARTER, ratio_rows=(), highlights=()):
     """Dommages page on the shared template: compact header, critical alerts, comparison first, then tabs."""
-    from pnc_data import current_pnc_rows
+    from pnc_data import current_pnc_rows, pnc_year_to_date
     all_rows = list(published_rows)
     period, published_rows = current_pnc_rows(all_rows)
     coverage = pnc_sources([(company, name) for company, name, _ in COMPANIES], published_rows, all_rows, period)
@@ -419,7 +431,20 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
     render_movement_alerts(st, movements, "dommages")
     if not published_rows:
         st.info("Les données P&C sont en cours de validation. Aucun KPI n’est encore publié dans cette vue.")
-    st.markdown(pnc_comparison_html(period, published_rows, all_rows), unsafe_allow_html=True)
+    # Year to date: the same table over re-expressed rows; statuses, sources and alerts stay on the quarter.
+    months = int(period[-1]) if basis == YEAR_TO_DATE and period else None
+    shown_rows, compared_rows = published_rows, all_rows
+    if months:
+        shown_rows, compared_rows = pnc_year_to_date(period, published_rows, all_rows, ratio_rows)
+    st.markdown(pnc_comparison_html(period, shown_rows, compared_rows, months), unsafe_allow_html=True)
+    if months:
+        st.caption(f"Cumul {ytd_label(period)} : montants additionnés trimestre par trimestre; ratios cumulés publiés par l’assureur "
+                   "(N/A sinon). TD : somme de ses derniers trimestres, pour couvrir la même durée que les autres; TD ne publie pas "
+                   "ce cumul.")
+    if published_rows:
+        shown_periods = {row["company_id"]: row["period_id"] for row in published_rows}
+        render_highlights(st, highlights, "dommages", [(company, name) for company, name, _ in COMPANIES], shown_periods,
+                          {} if "AV" in shown_periods else {"AV": "publie ses résultats par semestre; aucune explication trimestrielle."})
     if len({row["period_end"] for row in published_rows}) > 1:
         closes = [(name, sorted({str(row["period_end"]) for row in published_rows if row["company_id"] == company}))
                   for company, name, _ in COMPANIES]
@@ -449,7 +474,7 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
     history_tab, company_tab, news_tab, chat_tab, status_tab = st.tabs(
         ["Historique", "Par compagnie", "Actualités", "Questionner la Vigie", "État des sources"])
     with history_tab:
-        render_pnc_history(st, all_rows)
+        render_pnc_history(st, all_rows, cumulative=basis == YEAR_TO_DATE)
     with company_tab:
         st.caption("Consultez tous les indicateurs, la provenance, l’historique validé et les communiqués pour chaque assureur.")
         for company, name, _ in COMPANIES:
@@ -461,10 +486,10 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
             with panel:
                 render_pnc_company(
                     st, company, name, scope,
-                    [row for row in published_rows if row["company_id"] == company], all_rows, period,
+                    [row for row in shown_rows if row["company_id"] == company], compared_rows, period,
                     news[0] if news is not None else None,
                     news[3] if news is not None and len(news) > 3 else (),
-                    half_years if company == "AV" else (),
+                    half_years if company == "AV" else (), months, all_rows,
                 )
     with news_tab:
         if news is not None:

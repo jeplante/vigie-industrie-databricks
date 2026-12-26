@@ -34,6 +34,54 @@ def fetch_pnc_half_years(connection, catalog, schema):
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
 
 
+def fetch_pnc_year_to_date(connection, catalog, schema):
+    """Cumulative ratios published by the issuers themselves, labelled ``2026-Q3-YTD``."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT company_id, metric_id, period_id, value, unit, period_end, calendar_basis, disclosure_scope, source_url "
+            f"FROM {_namespace(catalog, schema)}.`pnc_gold_observations` WHERE validation_status = 'validated_year_to_date'"
+        )
+        columns = [column[0] for column in cursor.description]
+        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+
+def _quarters_back(period_id, count):
+    """The ``count`` quarters ending with ``period_id``, in the issuer's own labels."""
+    last = int(period_id[:4]) * 4 + int(period_id[-1]) - 1
+    return [f"{index // 4}-Q{index % 4 + 1}" for index in range(last - count + 1, last + 1)]
+
+
+def pnc_year_to_date(period, current_rows, all_rows, ratio_rows):
+    """(rows of the reference quarter, comparable rows one year earlier), both re-expressed since January.
+
+    Amounts are the sum of as many quarters as the reference quarter's number. For TD these are its last quarters
+    (February to October beside January to September), not its fiscal year, so every column covers the same length.
+    A ratio is never summed: it is the issuer's published cumulative figure, or in Q1 the quarter itself.
+    A missing quarter or figure leaves the indicator out (N/A).
+    """
+    if not period:
+        return [], []
+    count = int(period[-1])
+    values = {(row["company_id"], row["metric_id"], row["period_id"]): row.get("value") for row in all_rows}
+    ratios = {(row["company_id"], row["metric_id"], row["period_id"]): row.get("value") for row in ratio_rows}
+
+    def total(row, label):
+        company, metric = row["company_id"], row["metric_id"]
+        if row.get("unit") != "CAD_BILLION":
+            return values.get((company, metric, label)) if count == 1 else ratios.get((company, metric, f"{label}-YTD"))
+        quarters = [values.get((company, metric, quarter)) for quarter in _quarters_back(label, count)]
+        return None if None in quarters else sum(float(value) for value in quarters)
+
+    current, previous = [], []
+    for row in current_rows:
+        prior_label = f"{int(row['period_id'][:4]) - 1}{row['period_id'][4:]}"
+        for label, target in ((row["period_id"], current), (prior_label, previous)):
+            value = total(row, label)
+            if value is not None:
+                target.append({**row, "period_id": label, "value": value})
+    return current, previous
+
+
 def _namespace(catalog, schema):
     if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", part) for part in (catalog, schema)):
         raise ValueError("Invalid P&C namespace")
