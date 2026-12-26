@@ -401,6 +401,15 @@ def fetch_vigie_alerts(connection: Any, config: GoldConfig) -> list[dict[str, An
     """)
 
 
+def fetch_vigie_highlights(connection: Any, config: GoldConfig) -> list[dict[str, Any]]:
+    """The quarter's explanations with their quotes, one row per insurer and quarter, life and P&C."""
+    table = ".".join(f"`{part}`" for part in (config.catalog, config.schema, "vigie_highlights"))
+    return _query(connection, f"""
+        SELECT universe, company_id, period_id, status, sentences_json, origin
+        FROM {table}
+    """)
+
+
 def fetch_finance_provenance(
     connection: Any, config: GoldConfig, company_id: str, reporting_period: str
 ) -> dict[str, Any] | None:

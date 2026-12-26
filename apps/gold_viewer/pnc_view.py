@@ -13,6 +13,7 @@ from typing import Any
 
 from comparison_table import QUARTER, YEAR_TO_DATE, ytd_label
 from history_chart import history_spec
+from highlights_view import render_highlights
 from history_quality import flag_suspicious_history, year_to_date_values
 from news_filter import filter_articles, news_facets
 from pnc_yoy import favourability, kind_of as _kind, pnc_yoy, prior_year_period as _prior_year_period
@@ -398,7 +399,7 @@ def render_pnc_chat(st, rows, news_articles, ask_fn=None):
                 messages.append({"role": "assistant", "content": answer["answer"]})
 
 
-def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=(), movements=(), basis=QUARTER, ratio_rows=()):
+def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=None, news=None, half_years=(), movements=(), basis=QUARTER, ratio_rows=(), highlights=()):
     """Dommages page on the shared template: compact header, critical alerts, comparison first, then tabs."""
     from pnc_data import current_pnc_rows, pnc_year_to_date
     all_rows = list(published_rows)
@@ -440,6 +441,10 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
         st.caption(f"Cumul {ytd_label(period)} : montants additionnés trimestre par trimestre; ratios cumulés publiés par l’assureur "
                    "(N/A sinon). TD : somme de ses derniers trimestres, pour couvrir la même durée que les autres; TD ne publie pas "
                    "ce cumul.")
+    if published_rows:
+        shown_periods = {row["company_id"]: row["period_id"] for row in published_rows}
+        render_highlights(st, highlights, "dommages", [(company, name) for company, name, _ in COMPANIES], shown_periods,
+                          {} if "AV" in shown_periods else {"AV": "publie ses résultats par semestre; aucune explication trimestrielle."})
     if len({row["period_end"] for row in published_rows}) > 1:
         closes = [(name, sorted({str(row["period_end"]) for row in published_rows if row["company_id"] == company}))
                   for company, name, _ in COMPANIES]

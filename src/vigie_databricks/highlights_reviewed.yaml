@@ -1,0 +1,50 @@
+# Faits saillants relus par une personne; ils remplacent ceux du modele pour l'assureur et le trimestre indiques.
+# La citation doit se trouver mot pour mot dans un rapport officiel du trimestre, sinon le monitor le signale.
+highlights:
+  - company_id: MFC
+    period_id: 2026-Q3
+    sentences:
+      - text: "Le résultat net recule de 0,4 G$, sous l’effet d’une charge nette plus élevée liée aux résultats de marché et d’une charge nette liée aux activités au Vietnam, en partie compensées par la hausse du résultat de base."
+        quote: "The $0.4 billion decrease in net income was driven by a larger net charge on market experience and a net charge from our Vietnam operations1, partially offset by core earnings growth."
+      - text: "Le résultat de base progresse grâce à la croissance en Asie et aux États-Unis, aux revenus de Gestion de patrimoine et d’actifs mondiale et aux résultats techniques, malgré des provisions pour pertes de crédit attendues plus élevées."
+        quote: "The increase in core earnings reflected strong business growth in Asia and the U.S., higher revenues in Global WAM, improved insurance experience, and the net positive impact of 3Q26 updates to actuarial methods and assumptions, partially offset by increased expected credit loss (“ECL”) provisions"
+  - company_id: SLF
+    period_id: 2026-Q3
+    sentences:
+      - text: "Le résultat net recule en raison de l’effet défavorable des taux d’intérêt, de charges d’acquisition et de restructuration (GreenOak, Bell Partners) et d’un gain sur Bowtie réalisé un an plus tôt, qui ne se répète pas."
+        quote: "driven by: • Unfavourable interest rate impacts; • Acquisition and restructuring charges primarily in Sun Life Asset Management related to the integration of GreenOak subsidiaries and the Bell Partners Inc. acquisition (2) ; and • A prior year gain from increased ownership interest in Bowtie"
+      - text: "Le résultat de base (sous-jacent) progresse grâce à la croissance au Canada, aux États-Unis et en Asie, aux honoraires de GreenOak et aux résultats de placement."
+        quote: "driven by: • Strong business growth across Canada, the U.S. and Asia, higher fee-related earnings in GreenOak (13) , and favourable net investment results"
+  - company_id: GWO
+    period_id: 2026-Q3
+    sentences:
+      - text: "Le résultat net recule en raison de changements d’hypothèses et de mesures de la direction défavorables, et de résultats de marché défavorables, surtout liés aux taux d’intérêt."
+        quote: "The decrease was primarily due to the net impacts of the following items excluded from base earnings: • Unfavourable assumption changes and management actions across segments, primarily reflecting updates to longevity, policyholder behaviour and other assumptions; • Unfavourable market experience, primarily from interest rates"
+      - text: "Le résultat de base progresse, porté par Retraite et Patrimoine, Empower en tête, et par les nouvelles affaires en Solutions de capital."
+        quote: "The strong results were driven by continued momentum in our Retirement and Wealth lines of business, led by Empower, and robust Capital Solutions new business growth in Capital and Risk Solutions (CRS)."
+  - company_id: IAG
+    period_id: 2026-Q3
+    sentences:
+      - text: "Des effets de marché défavorables retranchent 60 M$ au résultat net."
+        quote: "Market-related impacts that differ from management’s expectations resulted in a $ 60 million decrease in net income"
+      - text: "Le résultat de base progresse grâce à la croissance interne, aux acquisitions récentes et à des résultats techniques favorables."
+        quote: "were driven by strong performance across our businesses, organic growth, the contribution of recent acquisitions, and favourable insurance experience"
+  - company_id: IFC
+    period_id: 2026-Q3
+    sentences:
+      - text: "Le ratio combiné comprend 4 points de sinistres liés aux catastrophes de plus que prévu; la souscription est solide par ailleurs."
+        quote: "included 4 points of higher-than-expected catastrophe losses, with otherwise strong underwriting performance"
+      - text: "Le résultat net opérationnel par action est soutenu par la distribution et les revenus de placement."
+        quote: "was supported by solid contributions from distribution and investment income"
+  - company_id: DFY
+    period_id: 2026-Q3
+    sentences:
+      - text: "La perte nette vient de pertes de valeur sur obligations dans un contexte de hausse des taux, de gains moindres sur actions ordinaires et de sinistres liés aux catastrophes plus élevés."
+        quote: "driven by investment valuation losses on bonds in a rising interest rate environment, lower gains on common stocks, and an increase in catastrophe losses"
+      - text: "Les catastrophes représentent 12,8 points du ratio combiné, contre 1,9 point un an plus tôt."
+        quote: "The combined ratio in Q3 2026 was impacted by significant catastrophe losses of $190.0 million, which amounted to 12.8 percentage points, compared to only $20.6 million or 1.9 percentage points in Q3 2025."
+  - company_id: TD
+    period_id: 2026-Q4
+    sentences:
+      - text: "Les charges d’assurance augmentent de 28 M$, surtout en raison de sinistres liés aux catastrophes estimés plus élevés, en partie compensés par une évolution favorable des sinistres des années antérieures."
+        quote: "mainly driven by higher estimated losses from catastrophe claims, and an increase in insurance acquisition expenses tied to strategic investments, which were partly offset by favourable experience on prior year claims"
