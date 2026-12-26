@@ -160,10 +160,10 @@ Principes :
   T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
 - 0.10.29 (deploye le 2026-12-25; 53 valeurs MFC precisees, 4 ajoutees) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
   du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
-- 0.10.32 (en production le 2026-12-26 : `vigie-operations-monitor`, App `9c322ba25be7`, alerte SQL `vigie-nouveautes`; `vigie-pnc-news`
+- 0.10.32 (en production le 2026-12-26 : `vigie-operations-monitor`, App `9c322ba25be7`; `vigie-pnc-news`
   reste en 0.10.31, rien n'y change). Gates Databricks Connect (13 tests, 1 saute par defaut) et runtime (1) passes par un run ponctuel
-  dans le workspace : le proxy des sessions cloud bloque HTTP/2, donc Databricks Connect. Contenu : texte d'Aviva, deux controles de sens de plus, courriel des nouveautes (alerte SQL
-  `vigie-nouveautes`), dates et message de validation de l'App; RUNBOOKS 9 quinquies.
+  dans le workspace : le proxy des sessions cloud bloque HTTP/2, donc Databricks Connect. Contenu : texte d'Aviva, deux controles de sens de plus, dates et message de validation de l'App; RUNBOOKS 9 quinquies. L'alerte courriel
+  des nouveautes, creee le meme jour, a ete retiree a la demande de l'utilisateur : ne pas la recreer; les ecarts restent dans l'App.
 - 0.10.31 (en production le 2026-12-26, App f2555df22dca; 8 ratios cumules et 7 textes relus ecrits, valeurs existantes inchangees; retour arriere App 40d74c979559) : cumul annuel P&C et faits saillants par assureur; voir la spec du 2026-12-26 et RUNBOOKS 9 quinquies.
 - 0.10.30 (en production le 2026-12-26, App 40d74c979559; 1 valeur corrigee sur 456, versions precedentes Bronze 141,
   Silver 133, Gold 136) : alertes d'ecart, blocage des valeurs vie implausibles et correction de l'actif
