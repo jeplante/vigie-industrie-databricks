@@ -15,7 +15,7 @@ from shared_ui import BRAND, compact_header_html
 from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe, company_cards, company_table, render_life_chat, render_life_news, universe_from_query
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
                            alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts, render_movement_alerts,
-                           render_sidebar, render_source_status, status_summary)
+                           render_sidebar, render_source_status, status_summary, validation_row)
 from highlights_view import render_highlights
 from pnc_data import fetch_pnc_acquisition, fetch_pnc_half_years, fetch_pnc_news, fetch_pnc_published, fetch_pnc_year_to_date
 from gold_data import GoldConfig, connect_to_warehouse, fetch_comparison_all, fetch_recent_history_all, fetch_editorial_news_all, fetch_latest_finance_provenance_all, fetch_news_all, fetch_finance_document_periods, fetch_finance_provenance, fetch_latest_finance_attempts, fetch_latest_finance_audit, fetch_latest_finance_provenance, fetch_latest_operations_alerts, fetch_metric_history, fetch_official_news_audit, fetch_official_news_counts, fetch_vigie_alerts, fetch_vigie_highlights
@@ -169,8 +169,7 @@ attempts = {row["company_id"]: row for row in _safe(lambda: finance_attempts(con
 news_counts = {row["company_id"]: row for row in _safe(lambda: official_news_counts(config), [])}
 operations_alerts = _safe(lambda: operations_alerts_status(config), [])
 finance_rows = [row for row in (audit_freshness_row("Finance", finance_audit, now, FINANCE_WARN_HOURS, FINANCE_ERROR_HOURS),) if row]
-if finance_audit and finance_audit.get("quality_status") != "current":
-    finance_rows.append(SourceRow("Validation", "warn", "La dernière validation n'est pas `current`; la dernière publication fiable reste affichée."))
+finance_rows += [row for row in (validation_row(finance_audit),) if row]
 finance_rows += finance_sources(SOURCE_COMPANIES, latest_documents, attempts, current_period)
 news_rows = [row for row in (audit_freshness_row("Actualités", news_audit, now, NEWS_WARN_HOURS, NEWS_ERROR_HOURS),) if row]
 news_rows += news_sources(SOURCE_COMPANIES, news_counts, news_audit)

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "gold_view
 
 from highlights_view import highlights_html  # noqa: E402
 from vigie_databricks.highlight_storage import highlight_rows  # noqa: E402
-from vigie_databricks.highlights import Document, is_current, load_reviewed, passages, sentence_problem, subjects, write_highlight  # noqa: E402
+from vigie_databricks.highlights import Document, aviva_subject, is_current, load_reviewed, passages, sentence_problem, subjects, write_highlight  # noqa: E402
 
 DFY = ("Overview of results. Net loss attributable to common shareholders was $32.4 million in Q3 2026 compared to net income of $193.1 million in Q3 2025, "
        "driven by investment valuation losses on bonds in a rising interest rate environment, partially offset by an increase in net investment income. "
@@ -129,7 +129,7 @@ def test_a_failure_keeps_the_previous_row_and_is_reported():
 
 def test_the_shipped_reviewed_texts_are_complete():
     reviewed = load_reviewed()
-    assert {company for company, _ in reviewed} == {"MFC", "SLF", "GWO", "IAG", "IFC", "DFY", "TD"}
+    assert {company for company, _ in reviewed} == {"MFC", "SLF", "GWO", "IAG", "IFC", "DFY", "TD", "AV"}
     assert all(1 <= len(sentences) <= 2 and all(item["text"] and item["quote"] for item in sentences) for sentences in reviewed.values())
 
 
@@ -145,3 +145,39 @@ def test_an_explanation_of_another_quarter_or_universe_is_not_shown():
     [row], _ = rows()
     assert "aucune explication vérifiée" in highlights_html([row], "dommages", [("DFY", "Definity")], {"DFY": "2026-Q4"})
     assert "aucune explication vérifiée" in highlights_html([row], "vie", [("DFY", "Definity")], {"DFY": "2026-Q3"})
+
+
+AVIVA = "Our FY25 Combined Operating Ratio (COR*) of 95.6% was driven mainly by strong underlying results in personal lines benefiting from rate actions."
+
+
+def test_avivas_latest_statement_is_explained_beside_the_same_one_a_year_earlier():
+    rows = [dict(period_id="2025-H1", value=94.7), dict(period_id="2025-FY", value=95.6), dict(period_id="2026-H1", value=93.0)]
+    assert aviva_subject(rows) == {"AV": ("2026-H1", {"combined_ratio": 93.0}, {"combined_ratio": 94.7})}
+    assert aviva_subject(rows[:2]) == {"AV": ("2025-FY", {"combined_ratio": 95.6}, {})}
+    assert aviva_subject([]) == {}
+
+
+def test_the_quotes_own_subject_wins_over_a_measure_named_nearby():
+    passage = ("Aviva Canada achieved a HY26 Combined Operating Ratio of 93.0% and Gross Written Premium growth of 3.0%. "
+               "Growth was primarily driven by rate action in personal lines.")
+    quote = "Growth was primarily driven by rate action in personal lines"
+    assert "autre ligne" in sentence_problem("Le ratio combiné s’améliore grâce aux hausses tarifaires.", quote, passage, "2026-H1")
+    assert sentence_problem("La croissance des primes vient surtout des hausses tarifaires.", quote, passage, "2026-H1") is None
+
+
+def test_a_direction_of_the_rates_must_be_written():
+    quote = "Unfavourable market experience, primarily from interest rates"
+    text = "Le résultat net recule, notamment sous l’effet de la hausse des taux d’intérêt."
+    assert "sens" in sentence_problem(text, quote, f"Net earnings decreased: {quote}.", "2026-Q3")
+    assert sentence_problem(text, QUOTE, DFY, "2026-Q3") is None  # "in a rising interest rate environment"
+
+
+def test_a_statement_is_quoted_like_a_report_and_shown_under_its_own_label():
+    sentence = {"texte": "Le ratio combiné de 95,6 % en 2025 vient surtout de solides résultats en assurance des particuliers.", "extrait": 0,
+                "citation": "was driven mainly by strong underlying results in personal lines benefiting from rate actions"}
+    page = dict(company_id="AV", reporting_period="2025-FY", raw_content_path="u", content_hash="h", source_url="https://e/av")
+    [row], errors = highlight_rows("dommages", (), [page], {}, NOW, read=lambda item: document(AVIVA), call=model([sentence]), reviewed={},
+                                   targets=aviva_subject([dict(period_id="2025-FY", value=95.6)]))
+    assert errors == {} and row["highlight_id"] == "AV-2025-FY" and row["status"] == "published"
+    assert "Aviva · année 2025" in highlights_html([row], "dommages", [("AV", "Aviva")], {"AV": "2025-FY"})
+    assert "Aviva · S1 2026" in highlights_html([row], "dommages", [("AV", "Aviva")], {"AV": "2026-H1"})

@@ -10,6 +10,7 @@ with the workspace user replaced by ``${user_name}`` so that no address is versi
     python scripts/deploy_vigie.py deploy --job vigie-finance-live --version 0.10.22 [--apply]
     python scripts/deploy_vigie.py rollback --file deploy/rollback/<file>.json [--apply]
     python scripts/deploy_vigie.py create --job <name> [--version 0.10.26] [--unpaused] [--apply]
+    python scripts/deploy_vigie.py alert [--apply]        # create or update the e-mail alert of deploy/alerts
     python scripts/deploy_vigie.py app-release [--apply]
     python scripts/deploy_vigie.py app-deploy --release <fingerprint> [--apply]
 
@@ -50,6 +51,7 @@ WHEEL = "vigie_databricks_foundation-{version}-py3-none-any.whl"
 # Keys the deploy step may change; any other difference between the planned and live settings is refused.
 DEPLOYABLE_KEYS = ("environments", "parameters", "tasks")
 AREAS = ("vigie_databricks_finance", "vigie_pnc")
+ALERT_FILE = ROOT / "deploy" / "alerts" / "vigie-nouveautes.json"
 APP_NAME = "vigie-gold-viewer"
 APP_SOURCE = ROOT / "apps" / "gold_viewer"
 APP_FILE = ROOT / "deploy" / "app" / f"{APP_NAME}.json"
@@ -264,6 +266,22 @@ class Workspace:
     def update(self, job_id: int, new_settings: dict[str, Any]) -> None:
         self.client.api_client.do("POST", "/api/2.1/jobs/update", body={"job_id": job_id, "new_settings": new_settings})
 
+    def alerts(self, name: str) -> list[dict[str, Any]]:
+        listed, token = [], None
+        while True:
+            page = self.client.api_client.do("GET", "/api/2.0/alerts", query={"page_token": token} if token else {})
+            listed += page.get("alerts") or page.get("results") or []
+            token = page.get("next_page_token")
+            if not token:
+                break
+        return [self.client.api_client.do("GET", f"/api/2.0/alerts/{item['id']}") for item in listed
+                if item.get("display_name") == name and item.get("lifecycle_state") != "DELETED"]
+
+    def save_alert(self, alert_id: str | None, settings: dict[str, Any]) -> dict[str, Any]:
+        if alert_id is None:
+            return self.client.api_client.do("POST", "/api/2.0/alerts", body=settings)
+        return self.client.api_client.do("PATCH", f"/api/2.0/alerts/{alert_id}", query={"update_mask": ",".join(sorted(settings))}, body=settings)
+
     def exists(self, path: str) -> bool:
         from databricks.sdk.errors import NotFound
         try:
@@ -316,6 +334,38 @@ def release_status(workspace: Workspace, folder: str) -> str:
     return "intact" if not damaged else "altered: " + ", ".join(damaged)
 
 
+def alert_drift(workspace: Workspace) -> tuple[dict[str, Any], str | None, list[str]]:
+    """(repository settings, live alert id, fields of the repository that differ live). Server-side fields are ignored."""
+    settings = json.loads(ALERT_FILE.read_text(encoding="utf-8"))
+    live = workspace.alerts(settings["display_name"])
+    if len(live) > 1:
+        raise SystemExit(f"{len(live)} alerts are named {settings['display_name']}: keep one")
+    if not live:
+        return settings, None, ["absent"]
+    found = normalize(live[0], workspace.user_name)
+
+    def missing(expected: Any, actual: Any, path: str) -> list[str]:
+        if isinstance(expected, dict):
+            return [item for key, value in expected.items() for item in missing(value, (actual or {}).get(key), f"{path}.{key}".strip("."))]
+        return [] if expected == actual else [path]
+    return settings, live[0]["id"], missing(settings, found, "")
+
+
+def command_alert(workspace: Workspace, apply: bool) -> int:
+    settings, alert_id, drift = alert_drift(workspace)
+    if not drift:
+        print(f"alert {settings['display_name']}: up to date")
+        return 0
+    print(f"{'create' if alert_id is None else 'update'} alert {settings['display_name']}: {drift}")
+    if not apply:
+        print("plan only: rerun with --apply")
+        return 0
+    workspace.save_alert(alert_id, denormalize(settings, workspace.user_name))
+    _, alert_id, drift = alert_drift(workspace)
+    print(f"alert {alert_id}: {'matches the repository' if not drift else f'WARNING differs at {drift}'}")
+    return 1 if drift else 0
+
+
 def command_check(workspace: Workspace) -> int:
     live, repository = live_normalized(workspace), repository_jobs()
     problems = []
@@ -346,6 +396,10 @@ def command_check(workspace: Workspace) -> int:
         wheels = [p.rsplit("/", 1)[-1] for p in workspace_paths(job["settings"]) if p.endswith(".whl")]
         print(f"{name}: {', '.join(wheels)}")
     problems.extend(check_app(workspace))
+    if ALERT_FILE.exists():
+        settings, _alert_id, drift = alert_drift(workspace)
+        if drift:
+            problems.append(f"alert {settings['display_name']}: differs from the repository at {drift}")
     for problem in problems:
         print("DRIFT " + problem)
     print("check: " + ("no drift" if not problems else f"{len(problems)} problem(s)"))
@@ -642,6 +696,8 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--version")
     create.add_argument("--unpaused", action="store_true", help="keep an UNPAUSED schedule (default: create paused)")
     create.add_argument("--apply", action="store_true")
+    alert = commands.add_parser("alert")
+    alert.add_argument("--apply", action="store_true")
     app_release = commands.add_parser("app-release")
     app_release.add_argument("--apply", action="store_true")
     app_deploy = commands.add_parser("app-deploy")
@@ -659,6 +715,8 @@ def main(argv: list[str] | None = None) -> int:
         return command_deploy(workspace, args.job, args.version, args.apply)
     if args.command == "create":
         return command_create(workspace, args.job, args.version, args.unpaused, args.apply)
+    if args.command == "alert":
+        return command_alert(workspace, args.apply)
     if args.command == "app-release":
         return command_app_release(workspace, args.apply)
     if args.command == "app-deploy":

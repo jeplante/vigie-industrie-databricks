@@ -117,6 +117,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setattr(deploy, "RETIRED_DIR", tmp_path / "deploy" / "retired")
     monkeypatch.setattr(deploy, "ROOT", tmp_path)
     monkeypatch.setattr(deploy, "APP_FILE", tmp_path / "deploy" / "app" / "vigie-gold-viewer.json")
+    monkeypatch.setattr(deploy, "ALERT_FILE", tmp_path / "deploy" / "alerts" / "absent.json")
     source = tmp_path / "apps" / "gold_viewer"
     (source / "__pycache__").mkdir(parents=True)
     (source / "app.py").write_bytes(b"print('app')\n")
@@ -347,6 +348,26 @@ def test_app_deploy_reports_a_failed_deployment(repo):
     deploy.command_snapshot(workspace)
     deploy.command_app_release(workspace, apply=True)
     assert deploy.command_app_deploy(workspace, deploy.app_fingerprint(deploy.app_files()), apply=True) == 1
+
+
+def test_alert_is_created_then_updated_without_versioning_the_address(repo, monkeypatch, capsys):
+    path = repo / "alert.json"
+    path.write_text(json.dumps({"display_name": "a", "query_text": "q", "evaluation": {"to": ["${user_name}"]}}), encoding="utf-8")
+    monkeypatch.setattr(deploy, "ALERT_FILE", path)
+    live = []
+
+    class Workspace:
+        user_name = "someone@example.com"
+        def alerts(self, name): return live
+        def save_alert(self, alert_id, settings): live[:] = [{**settings, "id": alert_id or "1", "owner": "server-side"}]
+
+    workspace = Workspace()
+    assert deploy.command_alert(workspace, False) == 0 and live == []
+    assert deploy.command_alert(workspace, True) == 0 and live[0]["evaluation"]["to"] == ["someone@example.com"]
+    assert deploy.alert_drift(workspace)[2] == []
+    live[0]["query_text"] = "changed"
+    assert deploy.alert_drift(workspace)[2] == ["query_text"]
+    assert deploy.command_alert(workspace, True) == 0 and live[0]["query_text"] == "q" and live[0]["id"] == "1"
 
 
 def _retire(repo, workspace):
