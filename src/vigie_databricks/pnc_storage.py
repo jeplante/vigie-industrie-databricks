@@ -92,6 +92,21 @@ def persist_pnc_acquisition(spark, namespace, run_id, result, expected_companies
     return audit
 
 
+def read_pnc_report(spark, namespace, company_id, content_hash):
+    """Visible content of a stored report, found by the hash its published values carry."""
+    from pathlib import Path
+    from vigie_databricks.finance_extraction import extract_document_text
+
+    documents = [row.asDict() for row in spark.table(pnc_tables(namespace)["financial_documents"]).collect()]
+    document = next(row for row in documents if row["company_id"] == company_id and row["content_hash"] == content_hash
+                    and row.get("raw_content_path"))
+    content = Path(document["raw_content_path"]).read_bytes()
+    if hashlib.sha256(content).hexdigest() != content_hash:
+        raise ValueError("document_hash_mismatch")
+    content_type = document.get("content_type") or "application/pdf"
+    return extract_document_text(content, content_type, pdf_extraction_mode="layout" if company_id == "TD" else "plain")
+
+
 def publish_pnc_gold(spark, namespace, rows):
     """MERGE validated rows into pnc_gold_observations by observation_id and read them back."""
     from vigie_databricks.finance_storage import _upsert_rows

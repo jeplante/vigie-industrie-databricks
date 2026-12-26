@@ -39,7 +39,8 @@ async function waitForServer() {
   try {
     await waitForServer();
     const browser = await chromium.launch();
-    for (const [universe, query] of [['vie', 'vie'], ['vie-cumul', 'vie&base=cumul'], ['dommages', 'dommages']]) {
+    for (const [universe, query] of [['vie', 'vie'], ['vie-cumul', 'vie&base=cumul'], ['dommages', 'dommages'],
+      ['dommages-cumul', 'dommages&base=cumul']]) {
       for (const [width, height] of [[1440, 900], [1280, 720], [390, 844]]) {
         const page = await browser.newPage({ viewport: { width, height } });
         await page.goto(`${url}/?univers=${query}`, { waitUntil: 'networkidle' });

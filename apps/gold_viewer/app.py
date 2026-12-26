@@ -16,7 +16,7 @@ from life_view import LIFE, PNC, basis_from_query, chosen_basis, chosen_universe
 from source_status import (FINANCE_ERROR_HOURS, FINANCE_WARN_HOURS, NEWS_ERROR_HOURS, NEWS_WARN_HOURS, SidebarSection, SourceRow,
                            alert_rows, audit_freshness_row, finance_sources, format_time, news_sources, render_critical_alerts, render_movement_alerts,
                            render_sidebar, render_source_status, status_summary)
-from pnc_data import fetch_pnc_acquisition, fetch_pnc_half_years, fetch_pnc_news, fetch_pnc_published
+from pnc_data import fetch_pnc_acquisition, fetch_pnc_half_years, fetch_pnc_news, fetch_pnc_published, fetch_pnc_year_to_date
 from gold_data import GoldConfig, connect_to_warehouse, fetch_comparison_all, fetch_recent_history_all, fetch_editorial_news_all, fetch_latest_finance_provenance_all, fetch_news_all, fetch_finance_document_periods, fetch_finance_provenance, fetch_latest_finance_attempts, fetch_latest_finance_audit, fetch_latest_finance_provenance, fetch_latest_operations_alerts, fetch_metric_history, fetch_official_news_audit, fetch_official_news_counts, fetch_vigie_alerts
 
 SOURCE_COMPANIES = ("MFC", "SLF", "GWO", "IAG")
@@ -93,6 +93,8 @@ def pnc_news(catalog, schema): return fetch_pnc_news(connection(), catalog, sche
 def pnc_published(catalog, schema): return fetch_pnc_published(connection(), catalog, schema)
 @st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
 def pnc_half_years(catalog, schema): return fetch_pnc_half_years(connection(), catalog, schema)
+@st.cache_data(ttl=CACHE_TTL_SECONDS, show_spinner=False)
+def pnc_year_to_date_ratios(catalog, schema): return fetch_pnc_year_to_date(connection(), catalog, schema)
 
 def _safe(call, default):
     try:
@@ -111,6 +113,15 @@ with universe_column:
         st.session_state.get("last_universe") or universe_from_query(st.query_params))
 st.session_state["last_universe"] = universe
 st.query_params["univers"] = "dommages" if universe == PNC else "vie"
+# Quarter or year to date, on the same row as the universe; kept in the URL like the universe.
+with basis_column:
+    basis = chosen_basis(
+        st.segmented_control("Base", [QUARTER, YEAR_TO_DATE], default=basis_from_query(st.query_params),
+                             key="industry_basis", label_visibility="collapsed"),
+        st.session_state.get("last_basis") or basis_from_query(st.query_params))
+st.session_state["last_basis"] = basis
+st.query_params["base"] = "cumul" if basis == YEAR_TO_DATE else "trimestre"
+
 if universe == PNC:
     from pnc_view import render_pnc_page
     try:
@@ -124,7 +135,8 @@ if universe == PNC:
                     _safe(lambda: pnc_acquisition(pnc_config.catalog, pnc_config.schema), None),
                     _safe(lambda: pnc_news(pnc_config.catalog, pnc_config.schema), None),
                     _safe(lambda: pnc_half_years(pnc_config.catalog, pnc_config.schema), []),
-                    movements=_safe(lambda: vigie_alerts_status(pnc_config), []))
+                    movements=_safe(lambda: vigie_alerts_status(pnc_config), []), basis=basis,
+                    ratio_rows=_safe(lambda: pnc_year_to_date_ratios(pnc_config.catalog, pnc_config.schema), []) if basis == YEAR_TO_DATE else [])
     st.stop()
 
 try:
@@ -136,15 +148,6 @@ except Exception as exc:
 if not available_companies:
     st.info("Aucune compagnie n'est disponible dans les données publiées.")
     st.stop()
-
-# Quarter or year to date, on the same row as the universe; kept in the URL like the universe.
-with basis_column:
-    basis = chosen_basis(
-        st.segmented_control("Base", [QUARTER, YEAR_TO_DATE], default=basis_from_query(st.query_params),
-                             key="life_basis", label_visibility="collapsed"),
-        st.session_state.get("last_basis") or basis_from_query(st.query_params))
-st.session_state["last_basis"] = basis
-st.query_params["base"] = "cumul" if basis == YEAR_TO_DATE else "trimestre"
 
 all_rows = {company: company_rows(config, company) for company in available_companies}
 metrics = sorted({r["metric_id"] for rows in all_rows.values() for r in rows if r.get("metric_id")})

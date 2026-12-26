@@ -45,6 +45,13 @@ def main() -> int:
     shown = " ".join(str(element.value) for element in app.markdown)
     if "Vigie · Assurance de dommages" not in shown:
         pnc.append("the P&C page was not rendered")
+    # The same page opened on the year to date.
+    app = AppTest.from_file(str(APP / "app.py"), default_timeout=60)
+    app.query_params["univers"], app.query_params["base"] = "dommages", "cumul"
+    app.run()
+    pnc += [error.value for error in app.exception]
+    if not any(str(caption.value).startswith("Cumul T1") for caption in app.caption):
+        pnc.append("the P&C year-to-date comparison was not rendered")
     print(f"life exceptions: {life}\nP&C exceptions: {pnc}")
     return 1 if life or pnc else 0
 
