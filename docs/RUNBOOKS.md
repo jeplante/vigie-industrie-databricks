@@ -35,8 +35,9 @@ explicite, de preference un moment calme.
 | vigie-finance-history-publish | 623558766235360 | manuel | reprise historique Finance (ponctuelle) |
 
 `vigie-pnc-acquisition-review` a ete supprime le 2026-11-30 (inutilise depuis la publication P&C automatique; reglages
-conserves dans `deploy/retired/`). Les Jobs planifies envoient un courriel a l'echec. Le monitor **echoue volontairement** s'il detecte une alerte: son
-courriel est le canal d'alerte.
+conserves dans `deploy/retired/`). Aucun Job n'envoie de courriel (retires le 2026-12-26 a la demande de
+l'utilisateur). Le monitor **echoue volontairement** s'il detecte une alerte: elle se voit dans l'App et dans la liste des runs,
+que l'utilisateur fait revoir de temps a autre (section 2).
 
 **Trimestre vie attendu (depuis 0.10.21).** `current_quarter_incomplete` exige, pour chaque KPI, le dernier trimestre clos
 depuis 50 jours **ou un plus recent**: un assureur qui publie avant la fin de ce delai ne declenche plus d'alerte. Les valeurs
@@ -56,7 +57,7 @@ alerte. Medias sectoriels: moins de 2 fils lus fait echouer le run, dans les deu
    des ratios, coherence avec le meme trimestre l'an dernier ou le trimestre precedent, identite sinistres + frais =
    combine, valeur deja publiee identique ou differente; puis la porte de publication habituelle;
 4. **publie** les valeurs acceptees dans `pnc_gold_observations` et relit la table. Un candidat rejete n'est pas publie
-   et fait echouer le run (courriel).
+   et fait echouer le run.
 5. **Aviva Canada** (depuis 0.10.18, `pnc_aviva.py`): ses communiques « posts half-year / full-year results » (aviva.ca,
    lus par le Job d'actualites) donnent le ratio combine canadien non actualise du semestre et de l'annee. Verifie (etiquette
    HY26/FY25 du ratio = periode du titre, base non actualisee declaree, plage plausible) puis publie avec son propre statut
@@ -80,13 +81,13 @@ lancer le Job avec `dry_run=true` (decouverte, acquisition et decisions affichee
 
 **Fraicheur des actualites (depuis 0.10.17).** `news_stale` (avertissement): aucun run d'actualites vie depuis 24 h
 (Job toutes les 6 h) ou P&C depuis 36 h (Job quotidien), lu dans `official_news_audit` et `pnc_news_audit`. Un Job qui
-ne tourne plus (schedule en pause, Job supprime, quota de calcul atteint) n'envoie aucun courriel d'echec: c'est ce
+ne tourne plus (schedule en pause, Job supprime, quota de calcul atteint) ne produit aucun run en echec: c'est ce
 qui le revele. Action: `databricks jobs list-runs --job-id <id> --limit 3`, puis la section 4.
 
-## 2. Verification quotidienne (5 minutes)
+## 2. Revue des runs, sur demande (5 minutes)
 
-1. Courriel d'echec recu? Si non, passer a 2.
-2. `databricks jobs list-runs --job-id <id> --limit 3` pour les 5 Jobs planifies: `SUCCESS`, a l'heure attendue.
+1. Noter la date de la derniere revue: aucun courriel ne signale une panne.
+2. `databricks jobs list-runs --job-id <id>` pour les 5 Jobs planifies, depuis cette date: `SUCCESS`, a l'heure attendue.
 3. Monitor: lire la derniere sortie (`databricks jobs get-run-output <task_run_id>`): `alerts` doit etre vide.
 4. App: la barre laterale affiche partout `OK` (ou `N/A` pour la lacune Aviva), aucune alerte d'exploitation.
 5. Consommation: l'alerte `usage_spike` (seuil empirique de 30 DBU/jour) est le voyant; le detail est lisible dans
@@ -114,7 +115,7 @@ Reprendre = meme fichier avec `"UNPAUSED"`. Le `schedule` est remplace en bloc: 
 - Actualites vie: la tache `official_news` ne publie un lot que si les 4 sources repondent (le dernier lot valide est
   preserve). Une source en echec est **nommee** dans `official_news_audit.per_source_json` et dans la barre laterale.
 - Actualites P&C: chaque source est independante; les succes sont publies et l'echec est nomme dans
-  `pnc_news_audit.per_source_json` (le Job echoue apres l'ecriture pour declencher le courriel).
+  `pnc_news_audit.per_source_json` (le Job echoue apres l'ecriture pour rester visible).
 
 - Sun Life (SLF) depuis 0.10.22: sunlife.com refuse tout lecteur automatise (HTTP 403, protection DataDome, observe
   depuis le 2026-11-21). La Finance et l'actualite officielle SLF lisent donc les depots 6-K de Sun Life sur SEC EDGAR
@@ -288,7 +289,7 @@ Constat du 2026-10-08 sur les tableaux et graphiques:
 
 - **Valeur bloquee** (vie) : `finance_live` retient seule une valeur qui s'ecarte d'un facteur 5 (montant) ou de 25 points
   (ratio) a la fois du trimestre precedent et du meme trimestre l'an passe; les autres sont publiees. Elle va dans
-  `workspace.vigie.finance_blocked_observations` (remplacee a chaque run complet), fait echouer le monitor (courriel) et l'App
+  `workspace.vigie.finance_blocked_observations` (remplacee a chaque run complet), fait echouer le monitor et l'App
   montre la derniere valeur fiable avec son trimestre et « nouveau trimestre en verification ».
 - **La liberer** : verifier le rapport officiel. Si la valeur est vraie, l'inscrire dans `config/finance_approved_values.yaml`
   (valeur exacte), puis publier et deployer une version. Si elle est fausse, corriger l'extraction : ne jamais l'approuver.

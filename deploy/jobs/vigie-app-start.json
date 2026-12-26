@@ -1,11 +1,7 @@
 {
   "job_id": 494550201015118,
   "settings": {
-    "email_notifications": {
-      "on_failure": [
-        "${user_name}"
-      ]
-    },
+    "email_notifications": {},
     "environments": [
       {
         "environment_key": "Default",

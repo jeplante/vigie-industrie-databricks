@@ -85,8 +85,8 @@ Les réglages réels de chaque Job sont versionnés dans `deploy/jobs/<job>.json
 `deploy/app/`; `scripts/deploy_vigie.py` publie des releases immuables (wheel + `config/`), déploie,
 recrée un Job retiré (`create`, en pause par défaut) et vérifie la dérive (`check`). Procédure complète :
 `docs/RUNBOOKS.md` §6 et §7. Le Job Finance live s'exécute à 06:15 `America/Toronto`, avec
-`dry_run=false`, et notifie le propriétaire par courriel en cas d'échec; une source absente fait échouer
-le run et déclenche donc la même alerte.
+`dry_run=false`; une source absente fait échouer le run. Aucun Job n'envoie de courriel : les échecs se voient
+dans l'App et dans la liste des runs (`docs/RUNBOOKS.md` §2).
 
 Après chaque changement de source : essai à blanc 4/4, puis deux runs persistants idempotents avant de
 conserver le schedule actif.
