@@ -145,9 +145,18 @@ def sentence_problem(text: str, quote: str, passage: str, period_id: str, facts:
         return "le texte n'est pas en français"
     plain = _plain(passage)
     start = plain.index(words)
+    # The quote's own subject, before its verb: "Growth was primarily driven by ..." is not about the combined ratio.
+    lead = re.split(r"\b(?:driven|due to|reflect\w*|attributable)\b", words, maxsplit=1)
+    other_subject = len(lead) > 1 and re.search(r"\b(?:growth|premiums?|revenues?|expenses|sales|claims)\b", lead[0])
     for french, english, label in SUBJECTS:
+        if french.search(text) and other_subject and not english.search(lead[0]):
+            return f"la citation explique une autre ligne que {label} : la nommer"
         if french.search(text) and not english.search(plain[max(0, start - SUBJECT_REACH):start + len(words)]):
             return f"la citation n'explique pas {label} : nommer la ligne qu'elle explique"
+    # Seen on Great-West Lifeco 2026-Q3: "primarily from interest rates" told as a rise of the rates.
+    if (re.search(r"(?:hausse|remontée|augmentation|baisse|recul|repli) des taux", text, re.IGNORECASE)
+            and not re.search(r"(?:rising|higher|increas\w*|lower|declin\w*|falling)\b[^.;]{0,25}\brates?\b|\brates?\b[^.;]{0,15}(?:increas|declin|rose|fell)", quote, re.IGNORECASE)):
+        return "la citation ne dit pas dans quel sens les taux ont bougé"
     # Seen on Sun Life 2026-Q3: "a prior year gain" listed among the causes of the drop, told as what offset it.
     if re.search(r"compens|attén", text, re.IGNORECASE) and not re.search(r"offset|temper|mitigat", quote, re.IGNORECASE):
         return "la citation ne dit pas que ce facteur compense le mouvement"
@@ -162,13 +171,19 @@ def sentence_problem(text: str, quote: str, passage: str, period_id: str, facts:
     allowed = {_number(number) for number in re.findall(r"\d[\d,]*(?:\.\d+)?", passage)}
     allowed |= {_french_number(number) for number in re.findall(digits, re.sub(amount, "", facts))}
     year = int(period_id[:4])
-    unknown |= numbers - allowed - {float(year), float(year - 1), float(period_id[-1])}
+    unknown |= numbers - allowed - {float(year), float(year - 1), *map(float, re.findall(r"\d", period_id[4:]))}
     for match in re.finditer(amount, text):
         if MOVEMENT.search(text[:match.start()]) and in_millions(match.group(0)) <= in_millions(facts):
             return f"{match.group(0)} est un niveau publié, pas une variation"
     if unknown:
         return f"nombre ou unité absent de l'extrait : {', '.join(f'{number:g}' for number in sorted(unknown))}"
     return None
+
+
+def period_label(period_id: str) -> str:
+    """T3 2026, S1 2026 (half-year) or année 2025."""
+    kind = period_id[5:]
+    return _quarter(period_id) if kind.startswith("Q") else f"{'S1' if kind == 'H1' else 'année'} {period_id[:4]}"
 
 
 def facts_text(universe: str, current: Mapping[str, float], previous: Mapping[str, float]) -> str:
@@ -210,7 +225,7 @@ def write_highlight(universe: str, company_id: str, period_id: str, current: Map
         return [], ["aucun extrait ne donne à la fois un chiffre publié et une cause"]
     facts = facts_text(universe, current, previous)
     messages = [
-        {"role": "system", "content": PROMPT.format(name=COMPANY_NAMES[company_id], period=_quarter(period_id), facts=facts)},
+        {"role": "system", "content": PROMPT.format(name=COMPANY_NAMES[company_id], period=period_label(period_id), facts=facts)},
         {"role": "user", "content": "\n\n".join(f"[{number}] {passage}" for number, (passage, _document) in enumerate(extracts))},
     ]
     best, refusals = [], []
@@ -267,6 +282,16 @@ def subjects(universe: str, rows: Iterable[Mapping[str, Any]]) -> dict[str, tupl
             values.setdefault(row["company_id"], {}).setdefault(row["period_id"], {})[row["metric_id"]] = float(row["value"])
     return {company: (max(periods), periods[max(periods)], periods.get(f"{int(max(periods)[:4]) - 1}{max(periods)[4:]}", {}))
             for company, periods in values.items()}
+
+
+def aviva_subject(rows: Iterable[Mapping[str, Any]]) -> dict[str, tuple[str, dict[str, float], dict[str, float]]]:
+    """Aviva Canada only publishes half-years and years: its latest statement, compared with the same one a year earlier."""
+    ratios = {row["period_id"]: float(row["value"]) for row in rows}
+    if not ratios:
+        return {}
+    latest = max(ratios, key=lambda period: (period[:4], period.endswith("FY")))
+    before = f"{int(latest[:4]) - 1}{latest[4:]}"
+    return {"AV": (latest, {"combined_ratio": ratios[latest]}, {"combined_ratio": ratios[before]} if before in ratios else {})}
 
 
 def is_current(stored: Mapping[str, Any] | None, document_hashes: str, reviewed: list[dict[str, str]] | None) -> bool:

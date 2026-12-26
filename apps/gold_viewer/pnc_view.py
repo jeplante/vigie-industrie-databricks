@@ -443,8 +443,10 @@ def render_pnc_page(st, published_rows=(), operations_alerts=(), acquisition=Non
                    "ce cumul.")
     if published_rows:
         shown_periods = {row["company_id"]: row["period_id"] for row in published_rows}
+        if "AV" not in shown_periods and half_years:  # its latest statement: a half-year or a full year, never a quarter
+            shown_periods["AV"] = max((row["period_id"] for row in half_years), key=lambda label: (label[:4], label.endswith("FY")))
         render_highlights(st, highlights, "dommages", [(company, name) for company, name, _ in COMPANIES], shown_periods,
-                          {} if "AV" in shown_periods else {"AV": "publie ses résultats par semestre; aucune explication trimestrielle."})
+                          {"AV": "publie ses résultats par semestre; aucune explication vérifiée."})
     if len({row["period_end"] for row in published_rows}) > 1:
         closes = [(name, sorted({str(row["period_end"]) for row in published_rows if row["company_id"] == company}))
                   for company, name, _ in COMPANIES]

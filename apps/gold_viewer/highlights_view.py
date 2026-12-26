@@ -19,7 +19,8 @@ HIGHLIGHTS_CSS = """
 
 
 def _quarter(period_id: str) -> str:
-    return f"T{period_id[-1]} {period_id[:4]}"
+    kind = period_id[5:]  # Aviva Canada publishes half-years (H1) and years (FY)
+    return f"{'T' + kind[1:] if kind.startswith('Q') else 'S1' if kind == 'H1' else 'année'} {period_id[:4]}"
 
 
 def highlights_html(rows: Iterable[Mapping[str, Any]], universe: str, companies: Iterable[tuple[str, str]],

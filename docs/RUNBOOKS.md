@@ -305,6 +305,12 @@ Conception : `docs/superpowers/specs/2026-12-26-pnc-year-to-date-and-highlights-
 2. `SELECT` sur `workspace.vigie.vigie_highlights` au service principal de l'App (section 8).
 3. Release et deploiement de l'App. Sans ce droit, elle affiche « aucune explication verifiee ».
 
+**Courriel des nouveautes** (0.10.32) : l'alerte SQL `vigie-nouveautes` (`deploy/alerts/vigie-nouveautes.json`) s'execute a 07:10,
+apres le monitor, et ecrit seulement s'il y a depuis 24 h un ecart, une valeur retenue ou un texte automatique a relire.
+Creer ou mettre a jour : `python scripts/deploy_vigie.py alert [--apply]`; `check` signale toute difference. Elle allume le
+warehouse environ 10 minutes par jour (environ 0,7 DBU). Limite : si une execution quotidienne manque, ses nouveautes ne sont pas
+renvoyees; elles restent visibles dans l'App.
+
 Corriger un texte : l'ajouter a `src/vigie_databricks/highlights_reviewed.yaml` (citation exacte), puis livrer le monitor.
 
 ## 9 bis. Tester l'App sans consommer de quota

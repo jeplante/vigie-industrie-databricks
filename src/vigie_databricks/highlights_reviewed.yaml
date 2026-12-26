@@ -48,3 +48,8 @@ highlights:
     sentences:
       - text: "Les charges d’assurance augmentent de 28 M$, surtout en raison de sinistres liés aux catastrophes estimés plus élevés, en partie compensés par une évolution favorable des sinistres des années antérieures."
         quote: "mainly driven by higher estimated losses from catastrophe claims, and an increase in insurance acquisition expenses tied to strategic investments, which were partly offset by favourable experience on prior year claims"
+  - company_id: AV
+    period_id: 2026-H1
+    sentences:
+      - text: "La croissance des primes brutes souscrites vient surtout des hausses tarifaires en assurance des particuliers et de la bonne tenue de l’assurance mondiale, des grandes entreprises et spécialisée, dans un marché des entreprises toujours difficile."
+        quote: "Growth was primarily driven by rate action in personal lines and the resilient performance of the global, corporate and specialty business, despite ongoing soft market conditions in commercial lines."

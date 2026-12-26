@@ -160,6 +160,8 @@ Principes :
   T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
 - 0.10.29 (deploye le 2026-12-25; 53 valeurs MFC precisees, 4 ajoutees) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
   du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
+- 0.10.32 (**pas en production**) : texte d'Aviva, deux controles de sens de plus, courriel des nouveautes (alerte SQL
+  `vigie-nouveautes`), dates et message de validation de l'App; RUNBOOKS 9 quinquies.
 - 0.10.31 (en production le 2026-12-26, App f2555df22dca; 8 ratios cumules et 7 textes relus ecrits, valeurs existantes inchangees; retour arriere App 40d74c979559) : cumul annuel P&C et faits saillants par assureur; voir la spec du 2026-12-26 et RUNBOOKS 9 quinquies.
 - 0.10.30 (en production le 2026-12-26, App 40d74c979559; 1 valeur corrigee sur 456, versions precedentes Bronze 141,
   Silver 133, Gold 136) : alertes d'ecart, blocage des valeurs vie implausibles et correction de l'actif

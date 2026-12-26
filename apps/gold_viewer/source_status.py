@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 from html import escape
 from typing import Any, Iterable, Mapping
 from zoneinfo import ZoneInfo
@@ -35,9 +36,11 @@ TORONTO = ZoneInfo("America/Toronto")
 
 
 def format_time(value: Any) -> str:
-    """Toronto time, minute precision; tolerant to strings, datetimes (naive means UTC) and missing values."""
-    if value in (None, ""):
+    """Toronto time, minute precision; tolerant to strings, dates, datetimes (naive means UTC) and missing values."""
+    if value in (None, "") or value != value:  # NaN and NaT differ from themselves
         return "—"
+    if isinstance(value, date) and not isinstance(value, datetime) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(value)):
+        return format_date(value)  # no time of day: nothing to shift
     if not isinstance(value, datetime):
         try:
             value = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
@@ -64,6 +67,15 @@ def _age_hours(value: Any, now: datetime) -> float | None:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return (now - value).total_seconds() / 3600
+
+
+def validation_row(audit: Mapping[str, Any] | None) -> SourceRow | None:
+    """A Finance run that published nothing: which run, and what the page shows meanwhile."""
+    if not audit or audit.get("quality_status") == "current":
+        return None
+    status = {"stale": "aucune nouvelle valeur publiée"}.get(str(audit.get("quality_status")), f"statut « {audit.get('quality_status') or 'inconnu'} »")
+    return SourceRow("Validation", "warn", f"Run Finance du {format_time(audit.get('observed_at'))} : {status}. "
+                                           "Les chiffres affichés sont ceux de la dernière publication validée.")
 
 
 def audit_freshness_row(label: str, audit: Mapping[str, Any] | None, now: datetime, warn_hours: int, error_hours: int) -> SourceRow | None:

@@ -31,4 +31,7 @@ Statut : en production depuis le 2026-12-26 (Jobs 0.10.31, App f2555df22dca). Ac
 - Correction : `src/vigie_databricks/highlights_reviewed.yaml` remplace le texte du modele; livrer une version ensuite.
 - TD n'ecrit pas de cause pour le resultat net de son assurance : le texte porte sur ses charges d'assurance. Intact n'en ecrit
   pas pour son resultat net : le texte porte sur le ratio combine et le resultat operationnel par action.
-- Aviva : l'App dit que l'assureur publie par semestre. Son communique semestriel n'est pas exploite.
+- Aviva (0.10.32) : dernier communique d'aviva.ca, semestriel ou annuel, sous son propre libelle (S1 2026, annee 2025). Celui du
+  S1 2026 n'explique que la croissance des primes; le texte le dit ainsi.
+- Controles ajoutes en 0.10.32 apres deux erreurs vues aux essais : le sujet de la citation (« Growth was driven by » n'explique
+  pas le ratio combine) et le sens des taux (« hausse des taux » doit etre ecrit).
