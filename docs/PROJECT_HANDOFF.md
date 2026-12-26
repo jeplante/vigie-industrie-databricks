@@ -104,8 +104,8 @@ Principes :
 - P&C : `pnc_financial_documents`, `pnc_candidates`, `pnc_gold_observations`, `pnc_run_audit`,
   `pnc_official_news`, `pnc_editorial_news`, `pnc_news_audit`.
 - Exploitation : `operations_monitor_audit`, `finance_blocked_observations`, `vigie_alerts` (messages vie et P&C, separes par
-  `universe`). Constat du 2026-12-26 : l'App n'a **pas** `SELECT` sur `operations_monitor_audit`, donc le bandeau rouge des
-  alertes d'exploitation (y compris une valeur bloquee) ne peut pas s'afficher; seul le courriel du monitor avertit.
+  `universe`). L'App lit `vigie_alerts` et, depuis le 2026-12-26 seulement, `operations_monitor_audit` : avant, son bandeau
+  rouge ne pouvait pas s'afficher et seul le courriel du monitor avertissait.
 - Volumes : `finance_raw`, `pnc_finance_raw`.
 - Legacy (voir section 3) : `bronze_news`, `silver_news`, `news_ai_enrichment`, `news_ai_run_audit`, `gold_news`.
 
