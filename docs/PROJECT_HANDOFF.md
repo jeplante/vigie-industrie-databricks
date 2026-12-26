@@ -103,8 +103,8 @@ Principes :
 - Actualites vie : `official_news`, `official_news_audit`, `editorial_news`.
 - P&C : `pnc_financial_documents`, `pnc_candidates`, `pnc_gold_observations`, `pnc_run_audit`,
   `pnc_official_news`, `pnc_editorial_news`, `pnc_news_audit`.
-- Exploitation : `operations_monitor_audit`, `finance_blocked_observations`, `vigie_alerts` (messages vie et P&C, separes par
-  `universe`). L'App lit `vigie_alerts` et, depuis le 2026-12-26 seulement, `operations_monitor_audit` : avant, son bandeau
+- Exploitation : `operations_monitor_audit`, `finance_blocked_observations`, `vigie_highlights` (faits saillants), `vigie_alerts` (messages vie et P&C, separes par
+  `universe`). L'App lit `vigie_highlights`, `vigie_alerts` et, depuis le 2026-12-26 seulement, `operations_monitor_audit` : avant, son bandeau
   rouge ne pouvait pas s'afficher et seul le courriel du monitor avertissait.
 - Volumes : `finance_raw`, `pnc_finance_raw`.
 - Legacy (voir section 3) : `bronze_news`, `silver_news`, `news_ai_enrichment`, `news_ai_run_audit`, `gold_news`.
@@ -114,9 +114,9 @@ Principes :
 | Job | ID | Schedule | Wheel | Taches |
 |---|---|---|---|---|
 | vigie-finance-live | `319208446632488` | 06:15 quotidien | 0.10.30 | `finance_live` |
-| vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.27 | `pnc_news` -> `pnc_acquire` |
+| vigie-pnc-news | `199998716914987` | 06:20 quotidien | 0.10.31 | `pnc_news` -> `pnc_acquire` |
 | vigie-app-start | `494550201015118` | 06:30 quotidien | 0.10.23 | `app_start` |
-| vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.30 | `operations_monitor` |
+| vigie-operations-monitor | `737745708117826` | 06:45 quotidien | 0.10.31 | `operations_monitor` |
 | vigie-official-investor-news | `1118291153119927` | toutes les 6 h | 0.10.24 | `official_news` -> `editorial_news` |
 | vigie-finance-history-publish | `623558766235360` | aucun (manuel, `dry_run=true` par defaut) | 0.10.30 | `finance_history_extract` -> `finance_history_publish` |
 
@@ -160,7 +160,7 @@ Principes :
   T1-T3 (`q4_value_looks_annual`). Corrige le 2026-12-21 (0.10.28) : 19 valeurs MFC, iA et GWO;
 - 0.10.29 (deploye le 2026-12-25; 53 valeurs MFC precisees, 4 ajoutees) : valeurs exactes de Manuvie lues dans les tableaux et actifs totaux
   du T4 lus dans le rapport T1 suivant (`docs/superpowers/specs/2026-12-24-mfc-exact-values-design.md`).
-- 0.10.31 (**pas en production**) : cumul annuel P&C et faits saillants par assureur; voir la spec du 2026-12-26 et RUNBOOKS 9 quinquies.
+- 0.10.31 (en production le 2026-12-26, App f2555df22dca; 8 ratios cumules et 7 textes relus ecrits, valeurs existantes inchangees; retour arriere App 40d74c979559) : cumul annuel P&C et faits saillants par assureur; voir la spec du 2026-12-26 et RUNBOOKS 9 quinquies.
 - 0.10.30 (en production le 2026-12-26, App 40d74c979559; 1 valeur corrigee sur 456, versions precedentes Bronze 141,
   Silver 133, Gold 136) : alertes d'ecart, blocage des valeurs vie implausibles et correction de l'actif
   administre d'iA au T4 2025 (341,1 G$ au lieu de 3,8) : `docs/superpowers/specs/2026-12-25-movement-alerts-and-value-checks-design.md`.

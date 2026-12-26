@@ -1,6 +1,6 @@
 # Cumul annuel en assurance de dommages et faits saillants par assureur (0.10.31)
 
-Statut : construit; **pas encore en production**. Accord de l'utilisateur sur la conception le 2026-12-26.
+Statut : en production depuis le 2026-12-26 (Jobs 0.10.31, App f2555df22dca). Accord de l'utilisateur sur la conception le 2026-12-26.
 
 ## Cumul annuel (page dommages, `?univers=dommages&base=cumul`)
 
