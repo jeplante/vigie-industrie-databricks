@@ -23,4 +23,21 @@ jobs:
       # Test modules import Spark-backed production code during collection,
       # even when Databricks-only tests are deselected by their marker.
       - run: python -m pip install -e ".[dev,local_spark]"
+      # Spark downloads the Delta jars from Maven at start-up. Maven sometimes
+      # refuses a shared runner, which fails the Spark tests on unchanged code:
+      # keep the jars between runs, and retry only when they are not cached yet.
+      - id: delta
+        run: echo "version=$(python -c 'from importlib.metadata import version; print(version("delta-spark"))')" >> "$GITHUB_OUTPUT"
+      - id: ivy
+        uses: actions/cache@v6
+        with:
+          path: ~/.ivy2
+          key: ivy-delta-spark-${{ steps.delta.outputs.version }}
+      - if: steps.ivy.outputs.cache-hit != 'true'
+        run: |
+          for wait in 20 60 0; do
+            python -c 'from delta import configure_spark_with_delta_pip as c; from pyspark.sql import SparkSession as S; c(S.builder.master("local[1]")).getOrCreate().stop()' && exit 0
+            sleep "$wait"
+          done
+          exit 1
       - run: python -m pytest -m "not databricks_connect and not databricks_runtime" -q

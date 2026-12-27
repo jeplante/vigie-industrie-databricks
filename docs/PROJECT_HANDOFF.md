@@ -86,7 +86,8 @@ Principes :
 - Python 3.12; installation `python -m pip install -e ".[dev,local_spark]"` (l'extra `local_spark` est requis meme
   hors Spark : les tests importent le code Spark a la collecte).
 - Gate local (comme la CI GitHub) : `python -m pytest -m "not databricks_connect and not databricks_runtime" -q`.
-  La CI fixe Java 17. Un `module not found: io.delta#delta-spark` en CI est un echec reseau de Maven : relancer.
+  La CI fixe Java 17. Un `module not found: io.delta#delta-spark` en CI est un echec reseau de Maven : la CI garde ces jars
+  en cache et reessaie; si l'erreur revient quand meme, relancer.
 - Gate Databricks Connect : `python -m pytest -m databricks_connect -q -rs` (acces workspace requis).
 - Aucun test ne doit atteindre SEC EDGAR : `tests/conftest.py` fait echouer tout acces reseau a `sec_edgar`.
 - Poste local historique : repo `C:\Users\jerom\vigie_databricks`, profil CLI `jeplante`, CLI fourni par l'extension
